@@ -6,7 +6,10 @@ const optionDefinitions = [
   { name: 'source', alias: 's', type: String },
   { name: 'dev', alias: 'd', type: Boolean },
   // Run in production mode and use dev.js config
-  { name: 'prod-with-dev-env', alias: 'r', type: Boolean }
+  { name: 'prod-with-dev-env', alias: 'r', type: Boolean },
+  // Copy the SQLite database to the Postgres database in DATABASE_URL, instead of starting the server
+  { name: 'copy-to-postgres', type: Boolean },
+  { name: 'dry-run', type: Boolean }
 ]
 
 const commandLineArgs = require('./server/libs/commandLineArgs')
@@ -55,6 +58,17 @@ if (HOST) process.env.HOST = HOST
 const CONFIG_PATH = inputConfig || process.env.CONFIG_PATH || Path.resolve('config')
 const METADATA_PATH = inputMetadata || process.env.METADATA_PATH || Path.resolve('metadata')
 const SOURCE = options.source || process.env.SOURCE || 'debian'
+
+if (options['dry-run'] && !options['copy-to-postgres']) {
+  console.error('--dry-run only works together with --copy-to-postgres')
+  process.exit(1)
+}
+if (options['copy-to-postgres']) {
+  global.ConfigPath = CONFIG_PATH
+  global.MetadataPath = METADATA_PATH
+  require('./server/utils/copyToPostgres').runCommand({ dryRun: !!options['dry-run'] })
+  return
+}
 
 const ROUTER_BASE_PATH = process.env.ROUTER_BASE_PATH ?? '/audiobookshelf'
 

@@ -201,6 +201,9 @@ const triggers = [
  * @param {string} url - postgres://user:password@host:port/database
  */
 module.exports = (url) => ({
+  /** Names of the functions that `addTriggers` creates. Postgres cuts off longer names */
+  functionNames: triggers.map(({ name }) => name.slice(0, 63)),
+
   /** Where the database is, without the user and password */
   describe() {
     const { host, pathname } = new URL(url)
@@ -210,14 +213,14 @@ module.exports = (url) => ({
   /**
    * Whether the server has already created its tables
    *
-   * @param {string} dbPath - Where SQLite would store the database
+   * @param {string} [dbPath] - Where SQLite would store the database. Warns if there is one that is not used
    * @returns {Promise<boolean>}
    */
   async databaseExists(dbPath) {
     const sequelize = new Sequelize(url, { ...connectionOptions, logging: false })
     try {
       const exists = await sequelize.getQueryInterface().tableExists('libraryItems')
-      if (!exists && (await fs.pathExists(dbPath))) Logger.warn(`[Database] The Postgres database is empty. The data in "${dbPath}" is not used or changed`)
+      if (!exists && dbPath && (await fs.pathExists(dbPath))) Logger.warn(`[Database] The Postgres database is empty. The data in "${dbPath}" is not used or changed. To copy it, start the server once with --copy-to-postgres`)
       return exists
     } finally {
       await sequelize.close()
