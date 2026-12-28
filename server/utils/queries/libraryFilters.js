@@ -229,7 +229,7 @@ module.exports = {
     // TODO: Merge with existing query
     if (library.settings.hideSingleBookSeries) {
       seriesWhere.push(
-        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id)`), {
+        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM books b, "bookSeries" bs WHERE bs."seriesId" = series.id AND bs."bookId" = b.id)`), {
           [Sequelize.Op.gt]: 1
         })
       )
@@ -238,12 +238,12 @@ module.exports = {
     // Handle user permissions to only include series with at least 1 book
     // TODO: Simplify to a single query
     if (userPermissionBookWhere.bookWhere.length) {
-      let attrQuery = 'SELECT count(*) FROM books b, bookSeries bs WHERE bs.seriesId = series.id AND bs.bookId = b.id'
+      let attrQuery = 'SELECT count(*) FROM books b, "bookSeries" bs WHERE bs."seriesId" = series.id AND bs."bookId" = b.id'
       if (!user.canAccessExplicitContent) {
-        attrQuery += ' AND b.explicit = 0'
+        attrQuery += ' AND b.explicit = FALSE'
       }
       if (!user.permissions?.accessAllTags && !user.permissions?.selectedTagsNotAccessible && !user.permissions?.itemTagsSelected?.length) {
-        attrQuery += ' AND 0'
+        attrQuery += ' AND FALSE'
       } else if (!user.permissions?.accessAllTags && user.permissions?.itemTagsSelected?.length) {
         if (user.permissions.selectedTagsNotAccessible) {
           attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) = 0'
