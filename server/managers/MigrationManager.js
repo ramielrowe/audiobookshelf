@@ -93,6 +93,24 @@ class MigrationManager {
     migrationsToRun = this.findMigrationsToRun(migrations, executedMigrations, migrationDirection)
 
     // Only proceed with migration if there are migrations to run
+    if (migrationsToRun.length > 0 && this.sequelize.getDialect() === 'postgres') {
+      try {
+        Logger.info(`[MigrationManager] Migrating database ${migrationDirection} to version ${this.serverVersion}`)
+        Logger.info(`[MigrationManager] Migrations to run: ${migrationsToRun.join(', ')}`)
+        await this.runInTransaction(async () => {
+          await this.umzug[migrationDirection]({ migrations: migrationsToRun, rerun: 'ALLOW' })
+          await this.updateDatabaseVersion()
+        })
+        Logger.info('[MigrationManager] Migrations successfully applied to the original database.')
+      } catch (error) {
+        Logger.error('[MigrationManager] Migration failed:', error)
+        await this.sequelize.close()
+        Logger.info('[MigrationManager] All changes were undone. Exiting Audiobookshelf with code 1.')
+        process.exit(1)
+      }
+      return
+    }
+
     if (migrationsToRun.length > 0) {
       const originalDbPath = path.join(this.configPath, 'absdatabase.sqlite')
       const backupDbPath = path.join(this.configPath, 'absdatabase.backup.sqlite')
@@ -131,6 +149,35 @@ class MigrationManager {
     }
 
     await this.updateDatabaseVersion()
+  }
+
+  /**
+   * Run every query of a callback in one transaction, including queries that do not ask for one. Everything is undone
+   * if the callback fails. SQLite can't do this, because some of its migrations turn off foreign keys, which only works
+   * outside a transaction.
+   *
+   * @param {() => Promise<void>} callback
+   */
+  async runInTransaction(callback) {
+    const { sequelize } = this
+    const { query, transaction } = sequelize
+    const outer = await sequelize.transaction()
+    try {
+      sequelize.query = (sql, options) => query.call(sequelize, sql, { ...options, transaction: options?.transaction || outer })
+      // A transaction inside a migration becomes a savepoint, so that it can't commit the outer one
+      sequelize.transaction = (options, autoCallback) => {
+        if (typeof options === 'function') [options, autoCallback] = [undefined, options]
+        return transaction.call(sequelize, { ...options, transaction: options?.transaction || outer }, autoCallback)
+      }
+      await callback()
+    } catch (error) {
+      await outer.rollback()
+      throw error
+    } finally {
+      delete sequelize.query
+      delete sequelize.transaction
+    }
+    await outer.commit()
   }
 
   async initUmzug(umzugStorage = new SequelizeStorage({ sequelize: this.sequelize })) {
