@@ -79,6 +79,8 @@ See [install docs](https://audiobookshelf.org/docs/category/installation)
 
 Docker image: [`ghcr.io/advplyr/audiobookshelf`](https://github.com/users/advplyr/packages/container/package/audiobookshelf)
 
+Audiobookshelf stores its data in SQLite. It can also use Postgres, which is experimental. See [Using Postgres](docs/postgres.md).
+
 <br />
 
 # Reverse Proxy Set Up
