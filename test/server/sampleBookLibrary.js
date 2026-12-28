@@ -148,12 +148,12 @@ async function createSampleBookLibrary() {
     )
 
     if (author) {
-      authors[author] ??= await Database.authorModel.create({ name: author, lastFirst: Database.authorModel.getLastFirst(author), libraryId: library.id })
+      authors[author] ??= await Database.authorModel.create({ name: author, lastFirst: Database.authorModel.getLastFirst(author), libraryId: library.id, createdAt, updatedAt: createdAt }, { silent: true })
       await Database.bookAuthorModel.create({ bookId: books[key].id, authorId: authors[author].id })
     }
     if (bookSeries) {
       const [name, sequence] = bookSeries
-      series[name] ??= await Database.seriesModel.create({ name, nameIgnorePrefix: name.startsWith('The ') ? `${name.slice(4)}, The` : name, libraryId: library.id })
+      series[name] ??= await Database.seriesModel.create({ name, nameIgnorePrefix: name.startsWith('The ') ? `${name.slice(4)}, The` : name, libraryId: library.id, createdAt, updatedAt: createdAt }, { silent: true })
       await Database.bookSeriesModel.create({ bookId: books[key].id, seriesId: series[name].id, sequence })
     }
   }
@@ -199,4 +199,18 @@ async function createSampleBookLibrary() {
   return { library, folder, authors, series, books, libraryItems, progress, reader, otherUser }
 }
 
-module.exports = { createSampleBookLibrary, day }
+/** Create another library with a book like one in the sample, which must never show up in results for the sample */
+async function createOtherBookLibrary() {
+  const dates = { createdAt: day(7), updatedAt: day(7) }
+  const library = await Database.libraryModel.create({ name: 'Other books', mediaType: 'book', settings: {} })
+  const { key, author, series, size, addedDay, ...values } = BOOKS[0]
+  const book = await Database.bookModel.create({ explicit: false, abridged: false, ...values, duration: 9999, ...dates }, { silent: true })
+  const libraryItem = await Database.libraryItemModel.create({ ino: 'other', path: '/other', relPath: 'other', mediaId: book.id, mediaType: 'book', libraryFiles: [], libraryId: library.id, title: book.title, titleIgnorePrefix: book.title, size: 9000000000, ...dates }, { silent: true })
+  const { id: authorId } = await Database.authorModel.create({ name: author, lastFirst: 'Adams, Jane', libraryId: library.id, ...dates }, { silent: true })
+  await Database.bookAuthorModel.create({ bookId: book.id, authorId })
+  const { id: seriesId } = await Database.seriesModel.create({ name: series[0], nameIgnorePrefix: 'Saga, The', libraryId: library.id, ...dates }, { silent: true })
+  await Database.bookSeriesModel.create({ bookId: book.id, seriesId, sequence: '1' })
+  return { library, book, libraryItem }
+}
+
+module.exports = { createSampleBookLibrary, createOtherBookLibrary, day }
