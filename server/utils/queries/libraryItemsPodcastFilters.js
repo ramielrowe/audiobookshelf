@@ -469,7 +469,7 @@ module.exports = {
     for (const row of tagResults) {
       tagMatches.push({
         name: row.value,
-        numItems: row.numItems
+        numItems: Number(row.numItems)
       })
     }
 
@@ -486,7 +486,7 @@ module.exports = {
     for (const row of genreResults) {
       genreMatches.push({
         name: row.value,
-        numItems: row.numItems
+        numItems: Number(row.numItems)
       })
     }
 
@@ -577,10 +577,10 @@ module.exports = {
       }
     })
     return {
-      totalDuration: statResults?.[0]?.totalDuration || 0,
-      numAudioFiles: statResults?.[0]?.numAudioFiles || 0,
-      totalItems: statResults?.[0]?.totalItems || 0,
-      totalSize: sizeResults?.[0]?.totalSize || 0
+      totalDuration: Number(statResults?.[0]?.totalDuration) || 0,
+      numAudioFiles: Number(statResults?.[0]?.numAudioFiles) || 0,
+      totalItems: Number(statResults?.[0]?.totalItems) || 0,
+      totalSize: Number(sizeResults?.[0]?.totalSize) || 0
     }
   },
 
@@ -600,7 +600,7 @@ module.exports = {
     for (const row of genreResults) {
       genres.push({
         genre: row.value,
-        count: row.numItems
+        count: Number(row.numItems)
       })
     }
     return genres

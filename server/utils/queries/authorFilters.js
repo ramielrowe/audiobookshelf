@@ -45,7 +45,7 @@ module.exports = {
       return {
         id: au.authorId,
         name: au.author.name,
-        count: au.get('count') // Use get method to access aliased attributes
+        count: Number(au.get('count')) // Use get method to access aliased attributes
       }
     })
   },
@@ -73,7 +73,7 @@ module.exports = {
     })
     const authorMatches = []
     for (const author of authors) {
-      const oldAuthor = author.toOldJSONExpanded(author.dataValues.numBooks)
+      const oldAuthor = author.toOldJSONExpanded(Number(author.dataValues.numBooks))
       authorMatches.push(oldAuthor)
     }
     return authorMatches

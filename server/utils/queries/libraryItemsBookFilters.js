@@ -342,7 +342,7 @@ module.exports = {
           booksToInclude.push(book.id)
           bookSeriesToInclude.push({
             id: book.bookSeries.id,
-            numBooks: s.dataValues.numBooks,
+            numBooks: Number(s.dataValues.numBooks),
             libraryItemIds: s.books?.map((b) => b.libraryItem.id) || []
           })
           booksToExclude = booksToExclude.filter((bid) => bid !== book.id)
@@ -1191,7 +1191,7 @@ module.exports = {
     for (const row of narratorResults) {
       narratorMatches.push({
         name: row.value,
-        numBooks: row.numBooks
+        numBooks: Number(row.numBooks)
       })
     }
 
@@ -1208,7 +1208,7 @@ module.exports = {
     for (const row of tagResults) {
       tagMatches.push({
         name: row.value,
-        numItems: row.numItems
+        numItems: Number(row.numItems)
       })
     }
 
@@ -1225,7 +1225,7 @@ module.exports = {
     for (const row of genreResults) {
       genreMatches.push({
         name: row.value,
-        numItems: row.numItems
+        numItems: Number(row.numItems)
       })
     }
 
@@ -1303,7 +1303,7 @@ module.exports = {
     for (const row of genreResults) {
       genres.push({
         genre: row.value,
-        count: row.numItems
+        count: Number(row.numItems)
       })
     }
     return genres
@@ -1321,10 +1321,10 @@ module.exports = {
       }
     })
     return {
-      totalSize: statResults?.[0]?.totalSize || 0,
-      totalDuration: statResults?.[0]?.totalDuration || 0,
-      numAudioFiles: statResults?.[0]?.numAudioFiles || 0,
-      totalItems: statResults?.[0]?.totalItems || 0
+      totalSize: Number(statResults?.[0]?.totalSize) || 0,
+      totalDuration: Number(statResults?.[0]?.totalDuration) || 0,
+      numAudioFiles: Number(statResults?.[0]?.numAudioFiles) || 0,
+      totalItems: Number(statResults?.[0]?.totalItems) || 0
     }
   },
 
