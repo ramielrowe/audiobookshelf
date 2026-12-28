@@ -1,48 +1,21 @@
 {
   "Database.test.js": [
-    "Database cleanDatabase keeps one of duplicate progress updated at the same time",
-    "Database cleanDatabase keeps only the latest of duplicate progress for a user",
-    "Database cleanDatabase leaves a valid database unchanged",
-    "Database cleanDatabase removes books, podcasts, library items and series that have lost their other half",
-    "Database cleanDatabase removes listening sessions of 3 seconds or less and expired logins",
-    "Database cleanDatabase removes playlist and collection entries of books that no longer exist",
     "Database triggers are not created twice",
     "Database triggers copies book and podcast titles to their library items",
     "Database triggers joins author names in the order they were added",
     "Database triggers updates author names when an author is renamed or removed"
   ],
-  "Server.test.js": [
-    "Server.cleanUserData copes with users that have no hidden series setting",
-    "Server.cleanUserData removes hidden series that no longer exist from each user"
-  ],
   "controllers/LibraryController.test.js": [
     "LibraryController queries getAuthors leaves out authors whose books the user cannot access",
-    "LibraryController queries getAuthors orders by first or last name ignoring case",
-    "LibraryController queries getAuthors returns one page with the total as a number",
     "LibraryController queries removeAllMetadataFiles removes metadata files with the chosen extension",
     "LibraryController queries removeAllMetadataFiles reports when there are none"
-  ],
-  "controllers/LibraryItemController.test.js": [
-    "LibraryItemController checkRemoveAuthorsAndSeries should remove authors and series with no books on library item batch delete",
-    "LibraryItemController checkRemoveAuthorsAndSeries should remove authors and series with no books on library item delete",
-    "LibraryItemController checkRemoveAuthorsAndSeries should remove authors and series with no books on library item update media"
   ],
   "controllers/PodcastController.test.js": [
     "PodcastController batch episode endpoints batchDownloadEpisodes returns 404 when no downloadable episode files are found",
     "PodcastController batch episode endpoints batchGetEpisodes preserves request order, omits missing/non-podcast entries, and returns expanded episodes"
   ],
   "models/sqlQueries.test.js": [
-    "model queries that use raw SQL Collection.getBooksExpandedWithLibraryItem uses the collection order",
-    "model queries that use raw SQL Series.getBooksExpandedWithLibraryItem orders by numeric sequence with missing ones last",
-    "model queries that use raw SQL User.getUserByOpenIDSub finds the user with exactly that sub"
-  ],
-  "scanner/BookScanner.test.js": [
-    "BookScanner cleanup after a scan removes authors left without books unless they have details worth keeping",
-    "BookScanner cleanup after a scan removes series left without books",
-    "BookScanner.rescanExistingBookLibraryItem does not throw when the bookAuthor link already exists",
-    "BookScanner.rescanExistingBookLibraryItem does not throw when the bookSeries link already exists",
-    "BookScanner.rescanExistingBookLibraryItem returns authors and series in the order they were linked",
-    "BookScanner.rescanExistingBookLibraryItem reuses an existing series when create hits the name unique constraint"
+    "model queries that use raw SQL Series.getBooksExpandedWithLibraryItem orders by numeric sequence with missing ones last"
   ],
   "scanner/LibraryScanner.test.js": [
     "LibraryScanner.scanFolderUpdates recognises a file moved out of an item by its inode",
@@ -157,7 +130,7 @@
     "seriesFilters.getFilteredSeries matches tags \"adult\""
   ],
   "utils/queries/stats.test.js": [
-    "stats queries adminStats.getStatsForYear counts books from other years in the overall totals only",
+    "stats queries adminStats.getStatsForYear counts books from earlier years in the overall totals only",
     "stats queries adminStats.getStatsForYear returns zeros when there are no books",
     "stats queries adminStats.getStatsForYear totals what was added and listened to in a year",
     "stats queries server totals totals audio files as numbers",

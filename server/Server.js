@@ -569,18 +569,19 @@ class Server {
 
     // Remove series from hide from continue listening that no longer exist
     try {
-      const users = await Database.sequelize.query(`SELECT u.id, u.username, u.extraData, json_group_array(value) AS seriesIdsToRemove FROM users u, json_each(u.extraData->"seriesHideFromContinueListening") LEFT JOIN series se ON se.id = value WHERE se.id IS NULL GROUP BY u.id;`, {
-        model: Database.userModel,
-        type: Sequelize.QueryTypes.SELECT
-      })
+      const users = (await Database.userModel.findAll({ attributes: ['id', 'username', 'extraData'] })).filter((user) => user.extraData?.seriesHideFromContinueListening?.length)
+      if (!users.length) return
+
+      const existingSeriesIds = new Set((await Database.seriesModel.findAll({ attributes: ['id'], raw: true })).map((series) => series.id))
       for (const user of users) {
-        const extraData = JSON.parse(user.extraData)
-        const existingSeriesIds = extraData.seriesHideFromContinueListening
-        const seriesIdsToRemove = JSON.parse(user.dataValues.seriesIdsToRemove)
+        const hiddenSeriesIds = user.extraData.seriesHideFromContinueListening
+        const seriesIdsToRemove = hiddenSeriesIds.filter((id) => !existingSeriesIds.has(id))
+        if (!seriesIdsToRemove.length) continue
+
         Logger.info(`[Server] Found ${seriesIdsToRemove.length} non-existent series in seriesHideFromContinueListening for user "${user.username}" - Removing (${seriesIdsToRemove.join(',')})`)
         const newExtraData = {
-          ...extraData,
-          seriesHideFromContinueListening: existingSeriesIds.filter((s) => !seriesIdsToRemove.includes(s))
+          ...user.extraData,
+          seriesHideFromContinueListening: hiddenSeriesIds.filter((id) => existingSeriesIds.has(id))
         }
         await user.update({ extraData: newExtraData })
       }

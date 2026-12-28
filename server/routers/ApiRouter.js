@@ -431,7 +431,7 @@ class ApiRouter {
             {
               id: seriesIds
             },
-            sequelize.where(sequelize.literal('(SELECT count(*) FROM bookSeries bs WHERE bs.seriesId = series.id)'), 0)
+            sequelize.where(sequelize.literal('(SELECT count(*) FROM "bookSeries" bs WHERE bs."seriesId" = series.id)'), 0)
           ],
           attributes: ['id', 'name', 'libraryId'],
           include: {
@@ -499,7 +499,7 @@ class ApiRouter {
                 [sequelize.Op.or]: [null, '']
               }
             },
-            sequelize.where(sequelize.literal('(SELECT count(*) FROM bookAuthors ba WHERE ba.authorId = author.id)'), 0)
+            sequelize.where(sequelize.literal('(SELECT count(*) FROM "bookAuthors" ba WHERE ba."authorId" = author.id)'), 0)
           ],
           attributes: ['id', 'name', 'libraryId'],
           raw: true,

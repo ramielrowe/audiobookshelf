@@ -52,8 +52,6 @@ describe('stats queries', () => {
   }
 
   describe('adminStats.getStatsForYear', () => {
-    // FIXME: totalBooksSize, totalBooksDuration and numBooks should leave out books added after the year.
-    // The query quotes its :nextYear parameter, so the date is never filled in and every book is counted.
     it('totals what was added and listened to in a year', async () => {
       await createSession(sample.reader, 'apple', lastMomentOf2024, 100)
       await createSession(sample.otherUser, 'banana', lastMomentOf2024, 60)
@@ -68,10 +66,10 @@ describe('stats queries', () => {
         totalBooksAddedSize: 5000001000,
         totalBooksAddedDuration: 550,
         booksAddedWithCovers: [],
-        totalBooksSize: 11000001000,
-        totalBooksDuration: 850,
+        totalBooksSize: 5000001000,
+        totalBooksDuration: 550,
         totalListeningTime: 160,
-        numBooks: 6,
+        numBooks: 5,
         topAuthors: [
           { name: 'Author of apple', time: 100 },
           { name: 'Author of banana', time: 60 }
@@ -87,7 +85,7 @@ describe('stats queries', () => {
       })
     })
 
-    it('counts books from other years in the overall totals only', async () => {
+    it('counts books from earlier years in the overall totals only', async () => {
       await setAddedAt('cherry', firstMomentOf2025)
       const stats = await adminStats.getStatsForYear(2025)
       expect(stats).to.include({ numBooksAdded: 1, totalBooksAddedSize: 6000000000, numAuthorsAdded: 0, numBooks: 6, totalBooksSize: 11000001000, totalBooksDuration: 850 })
