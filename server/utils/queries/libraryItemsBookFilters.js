@@ -290,7 +290,7 @@ module.exports = {
       return [getTitleOrder()]
     } else if (sortBy === 'sequence') {
       const nullDir = sortDesc ? 'DESC NULLS FIRST' : 'ASC NULLS LAST'
-      return [[Sequelize.literal(`CAST(\`series.bookSeries.sequence\` AS FLOAT) ${nullDir}`)]]
+      return [[Sequelize.literal(`CAST("series->bookSeries"."sequence" AS FLOAT) ${nullDir}`)]]
     } else if (sortBy === 'progress') {
       return [[Sequelize.literal(`"mediaProgresses"."updatedAt" ${dir} NULLS LAST`)]]
     } else if (sortBy === 'progress.createdAt') {
@@ -330,7 +330,7 @@ module.exports = {
           required: true
         }
       ],
-      order: [Sequelize.literal('CAST(`books.bookSeries.sequence` AS FLOAT) ASC NULLS LAST')]
+      order: [Sequelize.literal('CAST("books->bookSeries"."sequence" AS FLOAT) ASC NULLS LAST')]
     })
     const bookSeriesToInclude = []
     const booksToInclude = []
@@ -506,7 +506,7 @@ module.exports = {
       })
       if (sortBy !== 'sequence') {
         // Secondary sort by sequence
-        sortOrder.push([Sequelize.literal('CAST(`series.bookSeries.sequence` AS FLOAT) ASC NULLS LAST')])
+        sortOrder.push([Sequelize.literal('CAST("series->bookSeries"."sequence" AS FLOAT) ASC NULLS LAST')])
       }
     } else if (filterGroup === 'issues') {
       libraryItemWhere[Sequelize.Op.or] = [
