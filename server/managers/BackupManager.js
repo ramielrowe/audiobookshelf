@@ -1,4 +1,3 @@
-const sqlite3 = require('sqlite3')
 const Path = require('path')
 const Logger = require('../Logger')
 const SocketAuthority = require('../SocketAuthority')
@@ -402,30 +401,13 @@ class BackupManager {
   }
 
   /**
-   * @see https://github.com/TryGhost/node-sqlite3/pull/1116
    * @param {Backup} backup
+   * @returns {Promise<string>} Path of the SQLite file
    */
-  backupSqliteDb(backup) {
-    const db = new sqlite3.Database(Database.dbPath)
+  async backupSqliteDb(backup) {
     const dbFilePath = Path.join(global.ConfigPath, `absdatabase.${backup.id}.sqlite`)
-    return new Promise(async (resolve, reject) => {
-      const backup = db.backup(dbFilePath)
-      backup.step(-1)
-      backup.finish()
-
-      // Max time ~2 mins
-      for (let i = 0; i < 240; i++) {
-        if (backup.completed) {
-          return resolve(dbFilePath)
-        } else if (backup.failed) {
-          return reject(backup.message || 'Unknown failure reason')
-        }
-        await new Promise((r) => setTimeout(r, 500))
-      }
-
-      Logger.error(`[BackupManager] Backup sqlite timed out`)
-      reject('Backup timed out')
-    })
+    await Database.engine.backup(Database.sequelize, Database.dbPath, dbFilePath)
+    return dbFilePath
   }
 
   zipBackup(sqliteBackupPath, backup) {

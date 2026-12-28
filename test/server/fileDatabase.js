@@ -63,4 +63,30 @@ async function withDatabaseFile(path, callback) {
   }
 }
 
-module.exports = { setupConfigDirectory, teardownConfigDirectory, databasePath, withDatabaseFile, writeFile }
+/** Describe every table, column, foreign key, index and trigger in a database file */
+function readSchema(path) {
+  return withDatabaseFile(path, async (db) => {
+    const schema = {}
+    for (const { type, name, tbl_name: table, sql } of await db.all(`SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'`)) {
+      if (type !== 'table') {
+        // Migrations and the server write the same SQL with other spaces and quotes
+        schema[`${type} ${name}`] = type === 'trigger' ? sql.replace(/[`"\s]+/g, ' ').trim() : table
+        continue
+      }
+      schema[`table ${name}`] = 'exists'
+      for (const column of await db.all(`PRAGMA table_info("${name}")`)) {
+        schema[`column ${name}.${column.name}`] = `${column.type}, not null ${column.notnull}, default ${column.dflt_value}, primary key ${column.pk}`
+      }
+      for (const key of await db.all(`PRAGMA foreign_key_list("${name}")`)) {
+        schema[`foreign key ${name}.${key.from}`] = `${key.table}.${key.to}, delete ${key.on_delete}, update ${key.on_update}`
+      }
+      for (const index of await db.all(`PRAGMA index_list("${name}")`)) {
+        const columns = (await db.all(`PRAGMA index_xinfo("${index.name}")`)).filter((c) => c.key).map((c) => `${c.name} ${c.coll}${c.desc ? ' DESC' : ''}`)
+        schema[`index on ${name} (${columns.join(', ')})`] = `unique ${index.unique}`
+      }
+    }
+    return schema
+  })
+}
+
+module.exports = { setupConfigDirectory, teardownConfigDirectory, databasePath, withDatabaseFile, readSchema, writeFile }
