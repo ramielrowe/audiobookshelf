@@ -1,10 +1,15 @@
+const pg = require('pg')
 const { Sequelize, DataTypes, Utils } = require('sequelize')
 
+const fs = require('../libs/fsExtra')
 const Logger = require('../Logger')
 const { exportToSqlite, importFromSqlite } = require('../utils/sqliteFile')
 const { uuidOrNoMatch } = require('../utils/queries/sqlExpressions')
 
 const MIN_VERSION = 13
+
+// Sequelize would load pg by a name that the packaged binary can't see
+const connectionOptions = { dialect: 'postgres', dialectModule: pg }
 
 /**
  * Column types that store what SQLite accepts:
@@ -205,12 +210,15 @@ module.exports = (url) => ({
   /**
    * Whether the server has already created its tables
    *
+   * @param {string} dbPath - Where SQLite would store the database
    * @returns {Promise<boolean>}
    */
-  async databaseExists() {
-    const sequelize = new Sequelize(url, { dialect: 'postgres', logging: false })
+  async databaseExists(dbPath) {
+    const sequelize = new Sequelize(url, { ...connectionOptions, logging: false })
     try {
-      return await sequelize.getQueryInterface().tableExists('libraryItems')
+      const exists = await sequelize.getQueryInterface().tableExists('libraryItems')
+      if (!exists && (await fs.pathExists(dbPath))) Logger.warn(`[Database] The Postgres database is empty. The data in "${dbPath}" is not used or changed`)
+      return exists
     } finally {
       await sequelize.close()
     }
@@ -222,7 +230,7 @@ module.exports = (url) => ({
    * @returns {Sequelize}
    */
   createSequelize(dbPath, options) {
-    const sequelize = new Sequelize(url, { dialect: 'postgres', ...options })
+    const sequelize = new Sequelize(url, { ...connectionOptions, ...options })
     sequelize.addHook('beforeDefine', convertModel)
     const { queryGenerator } = sequelize.getQueryInterface()
     allowMalformedIds(queryGenerator)

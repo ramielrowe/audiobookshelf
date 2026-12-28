@@ -19,6 +19,14 @@ jobs:
   build:
     name: build and test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
     steps:
       - uses: actions/checkout@v4
 
@@ -47,3 +55,15 @@ jobs:
 
       - name: test if server is available
         run: curl -sf --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:3333/healthcheck
+
+      - name: run audiobookshelf on Postgres
+        run: |
+          REACT_CLIENT_PATH="$PWD/dist/pkg/client-react" CONFIG_PATH="$RUNNER_TEMP/config" METADATA_PATH="$RUNNER_TEMP/metadata" PORT=3334 ./dist/pkg/audiobookshelf &
+          sleep 5
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+
+      - name: test if server is available on Postgres
+        run: |
+          curl -sf --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:3334/healthcheck
+          test ! -e "$RUNNER_TEMP/config/absdatabase.sqlite"

@@ -8,6 +8,9 @@ const Logger = require('../Logger')
  * The parts of Database that only work on SQLite
  */
 module.exports = {
+  /** Whether a new database can take over the data of servers before version 2.3.0 */
+  importsOldData: true,
+
   /**
    * @param {string} dbPath
    * @returns {string}
