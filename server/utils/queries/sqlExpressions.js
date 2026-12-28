@@ -173,8 +173,15 @@ function uuidOrNoMatch(id) {
  * @returns {string}
  */
 function savableId(id) {
-  if (!isPostgres() || id === null || id === undefined || UUID_PATTERN.test(id)) return id
-  return uuidv5(String(id), MALFORMED_ID_NAMESPACE)
+  return isPostgres() && id !== null && id !== undefined ? toUuid(id) : id
+}
+
+/**
+ * @param {*} id
+ * @returns {string} The id, or if it is not a UUID, one that is always the same for that text
+ */
+function toUuid(id) {
+  return UUID_PATTERN.test(id) ? id : uuidv5(String(id), MALFORMED_ID_NAMESPACE)
 }
 
 /**
@@ -209,4 +216,4 @@ function addedOrder(...path) {
   ]
 }
 
-module.exports = { jsonEach, isJson, jsonEntryCount, jsonText, jsonNumber, textToInteger, textToFloat, withoutAccents, containsText, searchableId, uuidOrNoMatch, savableId, pagedOrder, addedOrder }
+module.exports = { jsonEach, isJson, jsonEntryCount, jsonText, jsonNumber, textToInteger, textToFloat, withoutAccents, containsText, searchableId, uuidOrNoMatch, savableId, toUuid, pagedOrder, addedOrder }
