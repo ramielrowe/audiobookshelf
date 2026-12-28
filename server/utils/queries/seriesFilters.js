@@ -2,6 +2,7 @@ const Sequelize = require('sequelize')
 const Logger = require('../../Logger')
 const Database = require('../../Database')
 const libraryItemsBookFilters = require('./libraryItemsBookFilters')
+const { jsonEntryCount } = require('./sqlExpressions')
 
 module.exports = {
   decode(text) {
@@ -65,7 +66,7 @@ module.exports = {
     // TODO: Simplify and break-out
     let attrQuery = null
     if (['genres', 'tags', 'narrators'].includes(filterGroup)) {
-      attrQuery = `SELECT count(*) FROM books b, "bookSeries" bs WHERE bs."seriesId" = series.id AND bs."bookId" = b.id AND (SELECT count(*) FROM json_each(b.${filterGroup}) WHERE json_valid(b.${filterGroup}) AND json_each.value = :filterValue) > 0`
+      attrQuery = `SELECT count(*) FROM books b, "bookSeries" bs WHERE bs."seriesId" = series.id AND bs."bookId" = b.id AND ${jsonEntryCount(`b.${filterGroup}`, 'json_each.value = :filterValue')} > 0`
       userPermissionBookWhere.replacements.filterValue = filterValue
     } else if (filterGroup === 'authors') {
       attrQuery = 'SELECT count(*) FROM books b, "bookSeries" bs, "bookAuthors" ba WHERE bs."seriesId" = series.id AND bs."bookId" = b.id AND ba."bookId" = b.id AND ba."authorId" = :filterValue'
@@ -106,9 +107,9 @@ module.exports = {
         attrQuery += ' AND FALSE'
       } else if (!user.permissions?.accessAllTags && user.permissions?.itemTagsSelected?.length) {
         if (user.permissions.selectedTagsNotAccessible) {
-          attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) = 0'
+          attrQuery += ` AND ${jsonEntryCount('tags', 'json_each.value IN (:userTagsSelected)')} = 0`
         } else {
-          attrQuery += ' AND (SELECT count(*) FROM json_each(tags) WHERE json_valid(tags) AND json_each.value IN (:userTagsSelected)) > 0'
+          attrQuery += ` AND ${jsonEntryCount('tags', 'json_each.value IN (:userTagsSelected)')} > 0`
         }
       }
     }
