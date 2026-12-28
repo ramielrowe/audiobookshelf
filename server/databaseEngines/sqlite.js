@@ -8,6 +8,14 @@ const Logger = require('../Logger')
  */
 module.exports = {
   /**
+   * @param {string} dbPath
+   * @returns {string}
+   */
+  describe(dbPath) {
+    return `db at "${dbPath}"`
+  },
+
+  /**
    * Check if db file exists
    * @param {string} dbPath
    * @returns {Promise<boolean>}

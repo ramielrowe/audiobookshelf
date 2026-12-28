@@ -7,6 +7,12 @@
  * Column names are inserted as they are. Never pass user input as a column or condition: use replacements.
  */
 
+const { v5: uuidv5 } = require('uuid')
+
+const UUID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+/** Never change this: ids that were saved with it would no longer be found */
+const MALFORMED_ID_NAMESPACE = 'f6fe6d5d-10e4-4033-a53b-142141890d6a'
+
 /** Loaded on use, because Database also uses this file */
 const getSequelize = () => require('../../Database').sequelize
 
@@ -139,6 +145,39 @@ function containsText(value, text) {
 }
 
 /**
+ * Id to look for in a raw query. Postgres raises an error for one that is not a UUID, where SQLite finds nothing.
+ * Conditions on models do not need this.
+ *
+ * @param {string} id
+ * @returns {string}
+ */
+function searchableId(id) {
+  return isPostgres() ? uuidOrNoMatch(id) : id
+}
+
+/**
+ * @param {*} id
+ * @returns {string} The id, or if it is not a UUID, one that nothing has
+ */
+function uuidOrNoMatch(id) {
+  if (UUID_PATTERN.test(id)) return id
+  // The highest UUID, which is never generated
+  return 'ffffffff-ffff-ffff-ffff-ffffffffffff'
+}
+
+/**
+ * Id to save for a record whose id was chosen by an app. SQLite saves any text. On Postgres an id that is not a UUID is
+ * replaced by one that is always the same for that text, so that the record is found again.
+ *
+ * @param {string} id
+ * @returns {string}
+ */
+function savableId(id) {
+  if (!isPostgres() || id === null || id === undefined || UUID_PATTERN.test(id)) return id
+  return uuidv5(String(id), MALFORMED_ID_NAMESPACE)
+}
+
+/**
  * Order for a list that is limited or read one page at a time.
  *
  * Postgres sorts nulls last where SQLite sorts them first, and may return tied rows in a different order for each page.
@@ -170,4 +209,4 @@ function addedOrder(...path) {
   ]
 }
 
-module.exports = { jsonEach, isJson, jsonEntryCount, jsonText, jsonNumber, textToInteger, textToFloat, withoutAccents, containsText, pagedOrder, addedOrder }
+module.exports = { jsonEach, isJson, jsonEntryCount, jsonText, jsonNumber, textToInteger, textToFloat, withoutAccents, containsText, searchableId, uuidOrNoMatch, savableId, pagedOrder, addedOrder }

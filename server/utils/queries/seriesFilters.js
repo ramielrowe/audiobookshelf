@@ -2,7 +2,7 @@ const Sequelize = require('sequelize')
 const Logger = require('../../Logger')
 const Database = require('../../Database')
 const libraryItemsBookFilters = require('./libraryItemsBookFilters')
-const { jsonEntryCount, pagedOrder } = require('./sqlExpressions')
+const { jsonEntryCount, searchableId, pagedOrder } = require('./sqlExpressions')
 
 module.exports = {
   decode(text) {
@@ -70,7 +70,7 @@ module.exports = {
       userPermissionBookWhere.replacements.filterValue = filterValue
     } else if (filterGroup === 'authors') {
       attrQuery = 'SELECT count(*) FROM books b, "bookSeries" bs, "bookAuthors" ba WHERE bs."seriesId" = series.id AND bs."bookId" = b.id AND ba."bookId" = b.id AND ba."authorId" = :filterValue'
-      userPermissionBookWhere.replacements.filterValue = filterValue
+      userPermissionBookWhere.replacements.filterValue = searchableId(filterValue)
     } else if (filterGroup === 'publishers') {
       attrQuery = 'SELECT count(*) FROM books b, "bookSeries" bs WHERE bs."seriesId" = series.id AND bs."bookId" = b.id AND b.publisher = :filterValue'
       userPermissionBookWhere.replacements.filterValue = filterValue

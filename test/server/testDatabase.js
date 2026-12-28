@@ -16,15 +16,12 @@ const POSTGRES_URL = process.env.TEST_POSTGRES_URL
  */
 async function setupTestDatabase() {
   if (POSTGRES_URL) {
-    Database.sequelize = await connectToPostgres(POSTGRES_URL)
+    Object.assign(Database, await connectToPostgres(POSTGRES_URL))
   } else {
     Database.sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false })
   }
   Database.sequelize.uppercaseFirst = (str) => (str ? `${str[0].toUpperCase()}${str.substr(1)}` : '')
   await Database.buildModels()
-
-  // The server can only create triggers on SQLite so far. Tests that need them are expected to fail on Postgres.
-  if (POSTGRES_URL) return
 
   // addTriggers logs each trigger it creates, which would bury the test report
   const logLevel = Logger.logLevel
