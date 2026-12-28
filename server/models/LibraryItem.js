@@ -859,7 +859,7 @@ class LibraryItem extends Model {
       if (!instance) return
       const media = await instance.getMedia()
       if (media) {
-        media.destroy()
+        await media.destroy()
       }
     })
   }

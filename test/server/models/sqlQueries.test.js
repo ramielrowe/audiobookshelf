@@ -42,10 +42,12 @@ describe('model queries that use raw SQL', () => {
     expect(await Database.userModel.getUserByOpenIDSub('1234')).to.equal(null)
   })
 
-  it("MediaProgress.applyProgressUpdate keeps the client's last update time", async function () {
-    // FIXME: the time is saved with the offset of the server's time zone, which Sequelize ignores on SQLite if it is negative
-    if (new Date().getTimezoneOffset() > 0) return this.skip()
+  it('User.getUserByOpenIDSub accepts a sub that the provider sends as a number', async () => {
+    const user = await Database.userModel.create({ username: 'oidc', pash: '', type: 'user', isActive: true, permissions: {}, bookmarks: [], extraData: { authOpenIDSub: 98765 } })
+    expect((await Database.userModel.getUserByOpenIDSub(98765)).id).to.equal(user.id)
+  })
 
+  it("MediaProgress.applyProgressUpdate keeps the client's last update time", async () => {
     const progress = await Database.mediaProgressModel.findOne({ where: { userId: sample.reader.id, mediaItemId: sample.books.cherry.id } })
     const other = await Database.mediaProgressModel.findOne({ where: { userId: sample.reader.id, mediaItemId: sample.books.date.id } })
     const lastUpdate = day(200).valueOf() + 123
@@ -58,4 +60,20 @@ describe('model queries that use raw SQL', () => {
     const otherUpdatedAt = other.updatedAt.valueOf()
     expect((await other.reload()).updatedAt.valueOf()).to.equal(otherUpdatedAt)
   })
+
+  for (const timeZone of ['America/Los_Angeles', 'Pacific/Kiritimati']) {
+    it(`MediaProgress.applyProgressUpdate keeps the client's last update time when the server is in ${timeZone}`, async () => {
+      const originalTimeZone = process.env.TZ
+      process.env.TZ = timeZone
+      try {
+        const progress = await Database.mediaProgressModel.findOne({ where: { userId: sample.reader.id, mediaItemId: sample.books.cherry.id } })
+        const lastUpdate = day(200).valueOf() + 123
+        await progress.applyProgressUpdate({ currentTime: 160.5, lastUpdate })
+        expect(progress.updatedAt.valueOf()).to.equal(lastUpdate)
+      } finally {
+        if (originalTimeZone === undefined) delete process.env.TZ
+        else process.env.TZ = originalTimeZone
+      }
+    })
+  }
 })

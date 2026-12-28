@@ -653,7 +653,7 @@ class MeController {
    */
   async getStatsForYear(req, res) {
     const year = Number(req.params.year)
-    if (isNaN(year) || year < 2000 || year > 9999) {
+    if (!Number.isInteger(year) || year < 2000 || year > 9999) {
       Logger.error(`[MeController] Invalid year "${year}"`)
       return res.status(400).send('Invalid year')
     }

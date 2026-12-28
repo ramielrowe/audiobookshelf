@@ -377,13 +377,13 @@ class BookScanner {
     if (authorsUpdated) {
       media.authors = await media.getAuthors({
         joinTableAttributes: ['createdAt'],
-        order: [sequelize.literal(`bookAuthor.createdAt ASC`)]
+        order: [sequelize.literal('"bookAuthor"."createdAt" ASC')]
       })
     }
     if (seriesUpdated) {
       media.series = await media.getSeries({
         joinTableAttributes: ['sequence', 'createdAt'],
-        order: [sequelize.literal(`bookSeries.createdAt ASC`)]
+        order: [sequelize.literal('"bookSeries"."createdAt" ASC')]
       })
     }
 
@@ -1012,7 +1012,7 @@ class BookScanner {
               [sequelize.Op.or]: [null, '']
             }
           },
-          sequelize.where(sequelize.literal('(SELECT count(*) FROM bookAuthors ba WHERE ba.authorId = author.id)'), 0)
+          sequelize.where(sequelize.literal('(SELECT count(*) FROM "bookAuthors" ba WHERE ba."authorId" = author.id)'), 0)
         ],
         attributes: ['id'],
         raw: true
@@ -1046,7 +1046,7 @@ class BookScanner {
           {
             id: scanLogger.seriesRemovedFromBooks
           },
-          sequelize.where(sequelize.literal('(SELECT count(*) FROM bookSeries bs WHERE bs.seriesId = series.id)'), 0)
+          sequelize.where(sequelize.literal('(SELECT count(*) FROM "bookSeries" bs WHERE bs."seriesId" = series.id)'), 0)
         ],
         attributes: ['id'],
         raw: true

@@ -264,7 +264,8 @@ class MediaProgress extends Model {
 
         await this.sequelize.query('UPDATE "mediaProgresses" SET "updatedAt" = :updatedAt WHERE "id" = :id', {
           replacements: {
-            updatedAt,
+            // Always in UTC. A date would be written with the offset of the server's time zone, which is misread from SQLite if it is negative.
+            updatedAt: updatedAt.toISOString().replace('T', ' ').replace('Z', ' +00:00'),
             id: this.id
           }
         })

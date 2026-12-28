@@ -428,7 +428,7 @@ class User extends Model {
     if (cachedUser) return cachedUser
 
     const user = await this.findOne({
-      where: sequelize.where(sequelize.literal(`extraData->>"authOpenIDSub"`), sub),
+      where: sequelize.where(sequelize.literal(`CAST("user"."extraData"->>'authOpenIDSub' AS TEXT)`), String(sub)),
       include: this.sequelize.models.mediaProgress
     })
 
