@@ -96,7 +96,7 @@ describe('libraryItemFilters', () => {
     })
 
     it('ignores accents in the library unless the query has accents', async function () {
-      if (!process.env.NUSQLITE3_PATH) return this.skip()
+      if (!process.env.NUSQLITE3_PATH || Database.sequelize.getDialect() !== 'sqlite') return this.skip()
       await Database.loadExtension(process.env.NUSQLITE3_PATH)
       Database.supportsUnaccent = true
 

@@ -731,15 +731,18 @@ describe('upload path collisions', () => {
     expect(await pathExists(Path.join(folder.path, 'Émile Zola', 'Germinal', 'Sequel'))).to.equal(false)
   })
 
-  it('refuses a different-case non-ASCII upload when libnusqlite3 is loaded', async function () {
-    const extensionPath = await findNusqlite3Extension()
-    if (!extensionPath) {
-      if (process.env.CI || process.env.NUSQLITE3_PATH) {
-        throw new Error('libnusqlite3 extension not found')
+  it('refuses a different-case non-ASCII upload when the database ignores non-ASCII case', async function () {
+    // Only SQLite needs the extension to ignore the case of non-ASCII letters
+    if (Database.sequelize.getDialect() === 'sqlite') {
+      const extensionPath = await findNusqlite3Extension()
+      if (!extensionPath) {
+        if (process.env.CI || process.env.NUSQLITE3_PATH) {
+          throw new Error('libnusqlite3 extension not found')
+        }
+        this.skip()
       }
-      this.skip()
+      await Database.loadExtension(extensionPath)
     }
-    await Database.loadExtension(extensionPath)
 
     global.isWin = true
     const parentPath = filePathToPOSIX(Path.join(folder.path, 'Émile Zola', 'Germinal'))

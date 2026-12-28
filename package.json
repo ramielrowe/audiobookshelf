@@ -21,6 +21,7 @@
     "docker-arm64-local": "docker buildx build --platform linux/arm64 --load .  -t advplyr/audiobookshelf-arm64-local",
     "deploy-linux": "node deploy/linux",
     "test": "npm run build:server && mocha dist-server/test",
+    "test:postgres": "npm run build:server && node scripts/test-postgres.js",
     "coverage": "npm run build:server && nyc mocha dist-server/test",
     "lint": "eslint ."
   },
@@ -72,6 +73,7 @@
     "mocha": "^10.2.0",
     "nodemon": "^2.0.20",
     "nyc": "^15.1.0",
+    "pg": "^8.23.1",
     "sinon": "^17.0.1",
     "typescript": "^5.7.3"
   },
