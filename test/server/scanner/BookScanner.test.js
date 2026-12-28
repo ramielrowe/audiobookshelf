@@ -6,6 +6,7 @@ const Logger = require('../../../server/Logger')
 const BookScanner = require('../../../server/scanner/BookScanner')
 const LibraryScan = require('../../../server/scanner/LibraryScan')
 const { setupTestDatabase, teardownTestDatabase } = require('../testDatabase')
+const { createSampleBookLibrary } = require('../sampleBookLibrary')
 
 describe('BookScanner.rescanExistingBookLibraryItem', () => {
   /** @type {import('../../../server/models/Library')} */
@@ -104,6 +105,28 @@ describe('BookScanner.rescanExistingBookLibraryItem', () => {
     expect(links).to.have.lengthOf(1)
   })
 
+  it('returns authors and series in the order they were linked', async () => {
+    // Not the order in which the rows were created
+    const later = { createdAt: new Date('2100-01-01') }
+    const author = await Database.authorModel.create({ name: 'Linked Later', libraryId: library.id })
+    await Database.bookAuthorModel.create({ bookId: book.id, authorId: author.id, ...later }, { silent: true })
+    const series = await Database.seriesModel.create({ name: 'Linked Later', libraryId: library.id })
+    await Database.bookSeriesModel.create({ bookId: book.id, seriesId: series.id, sequence: '1', ...later }, { silent: true })
+    sinon.stub(BookScanner, 'getBookMetadataFromScanData').resolves({
+      title: 'Test Book',
+      authors: ['Linked Later', 'New Author'],
+      series: [
+        { name: 'Linked Later', sequence: '1' },
+        { name: 'New Series', sequence: '1' }
+      ]
+    })
+
+    const result = await BookScanner.rescanExistingBookLibraryItem(libraryItem, scanData(), librarySettings, libraryScan)
+
+    expect(result.libraryItem.media.authors.map((author) => author.name)).to.deep.equal(['New Author', 'Linked Later'])
+    expect(result.libraryItem.media.series.map((series) => series.name)).to.deep.equal(['New Series', 'Linked Later'])
+  })
+
   it('does not throw when the bookAuthor link already exists', async () => {
     const author = await Database.authorModel.create({ name: 'Sarah Maas', libraryId: library.id })
     await Database.bookAuthorModel.create({ bookId: book.id, authorId: author.id })
@@ -117,5 +140,45 @@ describe('BookScanner.rescanExistingBookLibraryItem', () => {
 
     const links = await Database.bookAuthorModel.findAll({ where: { bookId: book.id, authorId: author.id } })
     expect(links).to.have.lengthOf(1)
+  })
+})
+
+describe('BookScanner cleanup after a scan', () => {
+  /** @type {Awaited<ReturnType<typeof createSampleBookLibrary>>} */
+  let sample
+
+  beforeEach(async () => {
+    global.ServerSettings = { sortingIgnorePrefix: false }
+    await setupTestDatabase()
+    sample = await createSampleBookLibrary()
+    sinon.stub(Logger, 'info')
+  })
+
+  afterEach(async () => {
+    sinon.restore()
+    await teardownTestDatabase()
+  })
+
+  it('removes authors left without books unless they have details worth keeping', async () => {
+    const libraryId = sample.library.id
+    const unused = await Database.authorModel.create({ name: 'Unused', libraryId })
+    const described = await Database.authorModel.create({ name: 'Described', description: 'Keep me', libraryId })
+    const libraryScan = new LibraryScan()
+    libraryScan.authorsRemovedFromBooks = [unused.id, described.id, sample.authors['Jane Adams'].id]
+
+    await BookScanner.checkAuthorsRemovedFromBooks(libraryId, libraryScan)
+
+    expect((await Database.authorModel.findAll()).map((author) => author.name)).to.have.members(['Described', 'Jane Adams', 'bob Baker', 'Carl Cole', 'Zoé Zola'])
+  })
+
+  it('removes series left without books', async () => {
+    const libraryId = sample.library.id
+    const unused = await Database.seriesModel.create({ name: 'Unused', libraryId })
+    const libraryScan = new LibraryScan()
+    libraryScan.seriesRemovedFromBooks = [unused.id, sample.series['The Saga'].id]
+
+    await BookScanner.checkSeriesRemovedFromBooks(libraryId, libraryScan)
+
+    expect((await Database.seriesModel.findAll()).map((series) => series.name)).to.have.members(['The Saga', 'Evenings'])
   })
 })
