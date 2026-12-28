@@ -38,6 +38,11 @@ When writing a migration, keep the following guidelines in mind:
 - Prefer using only `queryInterface` and `logger` parameters, the `sequelize` module, and node.js built-in modules in your migration scripts. You can require other modules, but be aware that they might not be available or change from they ones you tested with.
 - It's your responsibility to make sure that the down migration reverts the changes made by the up migration.
 - Log detailed information on every step of the migration. Use `Logger.info()` and `Logger.error()`.
+- Migrations must work on both SQLite and Postgres.
+  - Prefer the methods of `queryInterface` over raw SQL. In raw SQL, put names with capital letters in double quotes, such as `"libraryItems"`.
+  - Don't continue after a query fails, even if you catch the error. On Postgres, later queries in the same transaction then fail too. If a query may fail, run it inside `queryInterface.sequelize.transaction()`, and catch the error outside.
+  - Use the same column types as the models. On Postgres they are converted for you: for example, a `STRING` column becomes text without a length limit.
+  - `test/server/migrations/allDatabases.test.js` undoes and repeats the new migrations. Run it on both databases with `npm test` and `npm run test:postgres`.
 - Test tour migrations thoroughly before committing them.
   - write unit tests for your migrations (see `test/server/migrations` for an example)
   - you can force a server version change by modifying the `version` field in `package.json` on your dev environment (but don't forget to revert it back before committing)
@@ -47,3 +52,5 @@ When writing a migration, keep the following guidelines in mind:
 Migrations are run automatically when the server starts, when the server detects that the server version has changed. Migrations are always run in server version order (from oldest to newest up migrations if the server version increased, and from newest to oldest down migrations if the server version decreased). Only the relevant migrations are run, based on the new and old server versions.
 
 This means that you can switch between server releases without having to worry about running migrations manually. The server will automatically apply the necessary migrations when it starts.
+
+If a migration fails, all changes are undone and the server stops. On SQLite, the server restores a copy of the database file that it made before the first migration. On Postgres, all migrations run in one transaction.

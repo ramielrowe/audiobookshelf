@@ -18,6 +18,20 @@ const columnTypes = {
   BIGINT: DataTypes.DOUBLE
 }
 
+/** @returns {object} The column, which is a type or an object with a type, with the type replaced */
+function convertColumn(column) {
+  const isType = !column.type
+  const type = columnTypes[(isType ? column : column.type).key]
+  if (!type) return column
+  return isType ? type : { ...column, type }
+}
+
+/**
+ * An index entry can hold about 2,700 bytes, and saving a row with a longer title or list of authors would fail.
+ * Only the indexes for sorting such text have a collation.
+ */
+const isTextSortIndex = (fields) => !!fields?.some((field) => field.collate)
+
 /**
  * Replace the column types of a model, before it is defined
  *
@@ -25,13 +39,36 @@ const columnTypes = {
  * @param {import('sequelize').ModelOptions} options
  */
 function convertModel(attributes, options) {
-  for (const [name, attribute] of Object.entries(attributes)) {
-    const isType = !attribute.type
-    const type = columnTypes[(isType ? attribute : attribute.type).key]
-    if (type) attributes[name] = isType ? type : { ...attribute, type }
+  for (const name in attributes) attributes[name] = convertColumn(attributes[name])
+  options.indexes = options.indexes?.filter((index) => !isTextSortIndex(index.fields))
+}
+
+/**
+ * Make the schema changes of migrations use the same column types as models
+ *
+ * @param {import('sequelize').QueryInterface} queryInterface
+ */
+function convertMigrations(queryInterface) {
+  const { createTable, addColumn, changeColumn, addIndex } = queryInterface
+  queryInterface.createTable = function (table, columns, ...rest) {
+    const converted = Object.fromEntries(Object.entries(columns).map(([name, column]) => [name, convertColumn(column)]))
+    return createTable.call(this, table, converted, ...rest)
   }
-  // An index entry can hold about 2,700 bytes, and saving a row with a longer title or list of authors would fail
-  options.indexes = options.indexes?.filter((index) => !index.fields.some((field) => field.collate))
+  queryInterface.addColumn = function (table, name, column, ...rest) {
+    return addColumn.call(this, table, name, convertColumn(column), ...rest)
+  }
+  queryInterface.changeColumn = function (table, name, column, ...rest) {
+    return changeColumn.call(this, table, name, convertColumn(column), ...rest)
+  }
+  queryInterface.addIndex = async function (table, fields, ...rest) {
+    // The fields can also be in the options
+    const options = Array.isArray(fields) ? rest[0] : fields
+    if (isTextSortIndex(Array.isArray(fields) ? fields : fields?.fields)) {
+      if (options?.unique || options?.type?.toUpperCase() === 'UNIQUE') throw new Error(`The unique index "${options.name}" on "${table}" cannot have a collation on Postgres`)
+      return
+    }
+    return addIndex.call(this, table, fields, ...rest)
+  }
 }
 
 /**
@@ -185,6 +222,7 @@ module.exports = (url) => ({
     const { queryGenerator } = sequelize.getQueryInterface()
     allowMalformedIds(queryGenerator)
     acceptAnyValue(queryGenerator)
+    convertMigrations(sequelize.getQueryInterface())
     return sequelize
   },
 
