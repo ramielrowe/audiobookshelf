@@ -1,4 +1,5 @@
 const { DataTypes, Model } = require('sequelize')
+const { addedOrder } = require('../utils/queries/sqlExpressions')
 
 /**
  * @typedef ClientCustomMetadataProvider
@@ -42,7 +43,8 @@ class CustomMetadataProvider extends Model {
     const customMetadataProviders = await this.findAll({
       where: {
         mediaType
-      }
+      },
+      order: addedOrder()
     })
     return customMetadataProviders.map((cmp) => cmp.toClientJson())
   }

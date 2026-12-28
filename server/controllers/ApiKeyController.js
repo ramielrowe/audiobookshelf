@@ -2,6 +2,7 @@ const { Request, Response, NextFunction } = require('express')
 const uuidv4 = require('uuid').v4
 const Logger = require('../Logger')
 const Database = require('../Database')
+const { addedOrder } = require('../utils/queries/sqlExpressions')
 
 /**
  * @typedef RequestUserObject
@@ -31,7 +32,8 @@ class ApiKeyController {
           as: 'createdByUser',
           attributes: ['id', 'username', 'type']
         }
-      ]
+      ],
+      order: addedOrder()
     })
 
     return res.json({

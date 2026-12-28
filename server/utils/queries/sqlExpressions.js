@@ -2,8 +2,17 @@
  * SQL expressions that have no portable form. Raw queries must build them with these functions, so that the parts that
  * differ between databases stay in this file.
  *
+ * SQLite reads numbers and JSON leniently, so the Postgres versions avoid errors on values that SQLite accepts.
+ *
  * Column names are inserted as they are. Never pass user input as a column or condition: use replacements.
  */
+
+/** Loaded on use, because Database also uses this file */
+const getSequelize = () => require('../../Database').sequelize
+
+function isPostgres() {
+  return getSequelize().getDialect() === 'postgres'
+}
 
 /**
  * Table with one row for each entry of a JSON list, for use in a FROM clause. Read the entries as `json_each.value`.
@@ -13,6 +22,7 @@
  * @returns {string}
  */
 function jsonEach(column) {
+  if (isPostgres()) return `json_array_elements_text(CASE WHEN json_typeof(${column}) = 'array' THEN ${column} END) AS json_each(value)`
   return `json_each(${column})`
 }
 
@@ -23,6 +33,8 @@ function jsonEach(column) {
  * @returns {string}
  */
 function isJson(column) {
+  // Postgres checks JSON when it is stored
+  if (isPostgres()) return 'TRUE'
   return `json_valid(${column})`
 }
 
@@ -49,6 +61,7 @@ function jsonEntryCount(column, condition) {
  * @returns {string}
  */
 function jsonText(value, ...path) {
+  if (isPostgres()) return `(CAST(${value} AS json) #>> '{${path.join(',')}}')`
   return `json_extract(${value}, '$.${path.join('.')}')`
 }
 
@@ -60,7 +73,20 @@ function jsonText(value, ...path) {
  * @returns {string}
  */
 function jsonNumber(value, ...path) {
+  if (isPostgres()) return textToFloat(jsonText(value, ...path))
   return `json_extract(${value}, '$.${path.join('.')}')`
+}
+
+/**
+ * Postgres only. Zero if the text does not start with a number, and null if it is null, as when SQLite casts text.
+ *
+ * @param {string} value
+ * @param {string} pattern - Regular expression that matches the number
+ * @param {string} type
+ * @returns {string}
+ */
+function leadingNumber(value, pattern, type) {
+  return `CASE WHEN ${value} IS NOT NULL THEN COALESCE(CAST(substring(${value} from '^\\s*(${pattern})') AS ${type}), 0) END`
 }
 
 /**
@@ -70,6 +96,7 @@ function jsonNumber(value, ...path) {
  * @returns {string}
  */
 function textToInteger(value) {
+  if (isPostgres()) return leadingNumber(value, '[+-]?[0-9]{1,200}', 'NUMERIC')
   return `CAST(${value} AS INTEGER)`
 }
 
@@ -80,7 +107,67 @@ function textToInteger(value) {
  * @returns {string}
  */
 function textToFloat(value) {
+  if (isPostgres()) return leadingNumber(value, '[+-]?(?:[0-9]{1,200}(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]{1,2})?', 'FLOAT')
   return `CAST(${value} AS FLOAT)`
 }
 
-module.exports = { jsonEach, isJson, jsonEntryCount, jsonText, jsonNumber, textToInteger, textToFloat }
+/**
+ * Text without its accents. On SQLite this needs the libnusqlite3 extension.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function withoutAccents(value) {
+  // Splits each letter from its accents, then removes the accents. Letters with a stroke cannot be split, so they are replaced.
+  if (isPostgres()) return `translate(regexp_replace(normalize(${value}, NFD), '[\\u0300-\\u036f]', '', 'g'), 'ØøĐđĦħŁł', 'OoDdHhLl')`
+  return `unaccent(${value})`
+}
+
+/**
+ * Whether a text contains another, ignoring case. `%` and `_` in the search text are wildcards.
+ *
+ * @param {string} value
+ * @param {string} text - Search text. This is escaped, so it can be user input
+ * @returns {string}
+ */
+function containsText(value, text) {
+  const pattern = getSequelize().escape(`%${text}%`)
+  // The collation makes Postgres ignore the case of all letters, whatever the locale of the database.
+  // Without ESCAPE '', a backslash would escape the next character.
+  if (isPostgres()) return `${value} COLLATE "und-x-icu" ILIKE ${pattern} ESCAPE ''`
+  return `${value} LIKE ${pattern}`
+}
+
+/**
+ * Order for a list that is limited or read one page at a time.
+ *
+ * Postgres sorts nulls last where SQLite sorts them first, and may return tied rows in a different order for each page.
+ *
+ * @param {import('sequelize').OrderItem[]} order
+ * @returns {import('sequelize').OrderItem[]}
+ */
+function pagedOrder(order) {
+  if (!isPostgres()) return order
+  const nullOrder = { ASC: 'ASC NULLS FIRST', DESC: 'DESC NULLS LAST' }
+  const sameNulls = order.map((item) => (Array.isArray(item) ? item.map((part) => nullOrder[part] || part) : item))
+  return [...sameNulls, ['id', 'ASC']]
+}
+
+/**
+ * Order for a list that has no other order: in the order that the rows were added.
+ *
+ * SQLite reads the rows of a table in this order. Postgres returns them in any order, which changes when rows are updated.
+ *
+ * @param {...import('sequelize').ModelStatic<import('sequelize').Model>} path - Included models that lead to the rows, if they are not of the main model
+ * @returns {import('sequelize').OrderItem[]}
+ */
+function addedOrder(...path) {
+  if (!isPostgres()) return []
+  // Rows that were added together have the same time
+  return [
+    [...path, 'createdAt', 'ASC'],
+    [...path, 'id', 'ASC']
+  ]
+}
+
+module.exports = { jsonEach, isJson, jsonEntryCount, jsonText, jsonNumber, textToInteger, textToFloat, withoutAccents, containsText, pagedOrder, addedOrder }

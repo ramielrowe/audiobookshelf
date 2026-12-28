@@ -2,6 +2,7 @@ const { Request, Response, NextFunction } = require('express')
 const Logger = require('../Logger')
 const SocketAuthority = require('../SocketAuthority')
 const Database = require('../Database')
+const { addedOrder } = require('../utils/queries/sqlExpressions')
 
 const { validateUrl } = require('../utils/index')
 
@@ -22,7 +23,7 @@ class CustomMetadataProviderController {
    * @param {Response} res
    */
   async getAll(req, res) {
-    const providers = await Database.customMetadataProviderModel.findAll()
+    const providers = await Database.customMetadataProviderModel.findAll({ order: addedOrder() })
 
     res.json({
       providers

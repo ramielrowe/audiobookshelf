@@ -2,7 +2,7 @@ const Sequelize = require('sequelize')
 const Database = require('../../Database')
 const libraryItemsBookFilters = require('./libraryItemsBookFilters')
 const libraryItemsPodcastFilters = require('./libraryItemsPodcastFilters')
-const { jsonEntryCount } = require('./sqlExpressions')
+const { jsonEntryCount, pagedOrder } = require('./sqlExpressions')
 
 module.exports = {
   /**
@@ -211,7 +211,7 @@ module.exports = {
           attributes: ['id', 'title']
         }
       ],
-      order: [['size', 'DESC']],
+      order: pagedOrder([['size', 'DESC']]),
       limit
     })
     return libraryItems.map((libraryItem) => {

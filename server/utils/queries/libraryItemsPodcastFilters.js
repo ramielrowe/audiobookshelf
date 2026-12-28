@@ -3,7 +3,7 @@ const Database = require('../../Database')
 const Logger = require('../../Logger')
 const { profile } = require('../../utils/profiler')
 const stringifySequelizeQuery = require('../stringifySequelizeQuery')
-const { jsonEach, isJson, jsonEntryCount, jsonNumber } = require('./sqlExpressions')
+const { jsonEach, isJson, jsonEntryCount, jsonNumber, containsText, addedOrder, pagedOrder } = require('./sqlExpressions')
 
 const countCache = new Map()
 
@@ -205,7 +205,7 @@ module.exports = {
           include: libraryItemIncludes
         }
       ],
-      order: this.getOrder(sortBy, sortDesc),
+      order: pagedOrder(this.getOrder(sortBy, sortDesc)),
       subQuery: false
     }
 
@@ -330,7 +330,7 @@ module.exports = {
         ...podcastEpisodeIncludes
       ],
       subQuery: false,
-      order: podcastEpisodeOrder
+      order: pagedOrder(podcastEpisodeOrder)
     }
 
     const findAndCountAll = process.env.QUERY_PROFILING ? profile(this.findAndCountAll) : this.findAndCountAll
@@ -374,20 +374,7 @@ module.exports = {
     const podcasts = await Database.podcastModel.findAll({
       where: [
         {
-          [Sequelize.Op.or]: [
-            Sequelize.literal(matchTitle),
-            Sequelize.literal(matchAuthor),
-            {
-              itunesId: {
-                [Sequelize.Op.substring]: query
-              }
-            },
-            {
-              itunesArtistId: {
-                [Sequelize.Op.substring]: query
-              }
-            }
-          ]
+          [Sequelize.Op.or]: [Sequelize.literal(matchTitle), Sequelize.literal(matchAuthor), Sequelize.literal(containsText('"podcast"."itunesId"', query)), Sequelize.literal(containsText('"podcast"."itunesArtistId"', query))]
         },
         ...userPermissionPodcastWhere.podcastWhere
       ],
@@ -402,6 +389,7 @@ module.exports = {
       ],
       subQuery: false,
       distinct: true,
+      order: addedOrder(),
       limit,
       offset
     })
@@ -439,6 +427,7 @@ module.exports = {
         }
       ],
       distinct: true,
+      order: addedOrder(),
       offset,
       limit
     })
@@ -459,7 +448,7 @@ module.exports = {
 
     // Search tags
     const tagMatches = []
-    const [tagResults] = await Database.sequelize.query(`SELECT value, count(*) AS "numItems" FROM podcasts p, "libraryItems" li, ${jsonEach('p.tags')} WHERE ${isJson('p.tags')} AND ${matchJsonValue} AND p.id = li."mediaId" AND li."libraryId" = :libraryId GROUP BY value ORDER BY "numItems" DESC LIMIT :limit OFFSET :offset;`, {
+    const [tagResults] = await Database.sequelize.query(`SELECT value, count(*) AS "numItems" FROM podcasts p, "libraryItems" li, ${jsonEach('p.tags')} WHERE ${isJson('p.tags')} AND ${matchJsonValue} AND p.id = li."mediaId" AND li."libraryId" = :libraryId GROUP BY value ORDER BY "numItems" DESC, value LIMIT :limit OFFSET :offset;`, {
       replacements: {
         libraryId: library.id,
         limit,
@@ -476,7 +465,7 @@ module.exports = {
 
     // Search genres
     const genreMatches = []
-    const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS "numItems" FROM podcasts p, "libraryItems" li, ${jsonEach('p.genres')} WHERE ${isJson('p.genres')} AND ${matchJsonValue} AND p.id = li."mediaId" AND li."libraryId" = :libraryId GROUP BY value ORDER BY "numItems" DESC LIMIT :limit OFFSET :offset;`, {
+    const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS "numItems" FROM podcasts p, "libraryItems" li, ${jsonEach('p.genres')} WHERE ${isJson('p.genres')} AND ${matchJsonValue} AND p.id = li."mediaId" AND li."libraryId" = :libraryId GROUP BY value ORDER BY "numItems" DESC, value LIMIT :limit OFFSET :offset;`, {
       replacements: {
         libraryId: library.id,
         limit,
@@ -537,7 +526,7 @@ module.exports = {
           required: false
         }
       ],
-      order: [['publishedAt', 'DESC']],
+      order: pagedOrder([['publishedAt', 'DESC']]),
       subQuery: false,
       limit,
       offset
@@ -623,7 +612,7 @@ module.exports = {
           libraryId
         }
       },
-      order: [['duration', 'DESC']],
+      order: pagedOrder([['duration', 'DESC']]),
       limit
     })
     return podcasts.map((podcast) => {

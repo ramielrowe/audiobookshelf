@@ -5,6 +5,7 @@ const Database = require('../Database')
 const { toNumber, isUUID } = require('../utils/index')
 const { getAudioMimeTypeFromExtname, encodeUriPath } = require('../utils/fileUtils')
 const { PlayMethod } = require('../utils/constants')
+const { pagedOrder } = require('../utils/queries/sqlExpressions')
 
 const ShareManager = require('../managers/ShareManager')
 
@@ -76,7 +77,7 @@ class SessionController {
           attributes: ['id', 'username']
         }
       ],
-      order: [[orderKey, orderDesc]],
+      order: pagedOrder([[orderKey, orderDesc]]),
       limit: itemsPerPage,
       offset: itemsPerPage * page
     })

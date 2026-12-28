@@ -9,6 +9,7 @@ const dbMigration = require('./utils/migrations/dbMigration')
 const Auth = require('./Auth')
 
 const MigrationManager = require('./managers/MigrationManager')
+const { withoutAccents, containsText } = require('./utils/queries/sqlExpressions')
 
 class Database {
   constructor() {
@@ -841,7 +842,8 @@ WHERE EXISTS (
   }
 
   async createTextSearchQuery(query) {
-    const textQuery = new this.TextSearchQuery(this.sequelize, this.supportsUnaccent, query)
+    const supportsUnaccent = this.supportsUnaccent || this.sequelize.getDialect() === 'postgres'
+    const textQuery = new this.TextSearchQuery(this.sequelize, supportsUnaccent, query)
     await textQuery.init()
     return textQuery
   }
@@ -967,7 +969,7 @@ WHERE EXISTS (
      * @returns {string}
      */
     normalize(value) {
-      return `unaccent(${value})`
+      return withoutAccents(value)
     }
 
     /**
@@ -992,10 +994,8 @@ WHERE EXISTS (
      * @returns {string}
      */
     matchExpression(column) {
-      const pattern = this.sequelize.escape(`%${this.query}%`)
-      if (!this.supportsUnaccent) return `${column} LIKE ${pattern}`
-      const normalizedColumn = this.hasAccents ? column : this.normalize(column)
-      return `${normalizedColumn} LIKE ${pattern}`
+      const matchAsIs = !this.supportsUnaccent || this.hasAccents
+      return containsText(matchAsIs ? column : this.normalize(column), this.query)
     }
   }
 }

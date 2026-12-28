@@ -131,7 +131,11 @@ module.exports = {
             }
           }
         ]
-      }
+      },
+      order: [
+        [Database.bookModel, Database.authorModel, Database.bookAuthorModel, 'createdAt', 'ASC'],
+        [Database.bookModel, Database.seriesModel, 'bookSeries', 'createdAt', 'ASC']
+      ]
     })
     if (!seriesWithBooks) {
       payload.total = 0

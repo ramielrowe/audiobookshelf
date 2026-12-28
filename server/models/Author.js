@@ -92,6 +92,10 @@ class Author extends Model {
             }
           ]
         }
+      ],
+      order: [
+        [this.sequelize.models.book, this.sequelize.models.author, this.sequelize.models.bookAuthor, 'createdAt', 'ASC'],
+        [this.sequelize.models.book, this.sequelize.models.series, 'bookSeries', 'createdAt', 'ASC']
       ]
     })
 

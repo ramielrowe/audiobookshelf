@@ -44,41 +44,24 @@ class Playlist extends Model {
     if (libraryId) {
       whereQuery.libraryId = libraryId
     }
-    const playlistsExpanded = await this.findAll({
-      where: whereQuery,
-      include: {
-        model: this.sequelize.models.playlistMediaItem,
-        include: [
-          {
-            model: this.sequelize.models.book,
-            include: [
-              {
-                model: this.sequelize.models.libraryItem
-              },
-              {
-                model: this.sequelize.models.author,
-                through: {
-                  attributes: []
-                }
-              },
-              {
-                model: this.sequelize.models.series,
-                through: {
-                  attributes: ['sequence']
-                }
-              }
-            ]
-          },
-          {
-            model: this.sequelize.models.podcastEpisode,
-            include: {
-              model: this.sequelize.models.podcast,
-              include: this.sequelize.models.libraryItem
-            }
-          }
-        ]
-      },
-      order: [['playlistMediaItems', 'order', 'ASC']]
+    const { book, author, series, bookAuthor, podcastEpisode, podcast, libraryItem } = this.sequelize.models
+    const playlistsExpanded = await this.findAll({ where: whereQuery })
+    await this.loadMediaItems(playlistsExpanded, {
+      include: [
+        {
+          model: book,
+          include: [{ model: libraryItem }, { model: author, through: { attributes: [] } }, { model: series, through: { attributes: ['sequence'] } }]
+        },
+        {
+          model: podcastEpisode,
+          include: { model: podcast, include: libraryItem }
+        }
+      ],
+      order: [
+        ['order', 'ASC'],
+        [book, author, bookAuthor, 'createdAt', 'ASC'],
+        [book, series, 'bookSeries', 'createdAt', 'ASC']
+      ]
     })
 
     // Sort by name asc
@@ -110,58 +93,30 @@ class Playlist extends Model {
   static async getPlaylistsForMediaItemIds(mediaItemIds) {
     if (!mediaItemIds?.length) return []
 
-    const playlistMediaItemsExpanded = await this.sequelize.models.playlistMediaItem.findAll({
-      where: {
-        mediaItemId: {
-          [Op.in]: mediaItemIds
-        }
-      },
+    const { playlistMediaItem, book, podcastEpisode, podcast, libraryItem } = this.sequelize.models
+    const matchingItems = await playlistMediaItem.findAll({ where: { mediaItemId: { [Op.in]: mediaItemIds } }, attributes: ['playlistId'] })
+    const playlists = await this.findAll({ where: { id: [...new Set(matchingItems.map((item) => item.playlistId))] } })
+    await this.loadMediaItems(playlists, {
       include: [
-        {
-          model: this.sequelize.models.playlist,
-          include: {
-            model: this.sequelize.models.playlistMediaItem,
-            include: [
-              {
-                model: this.sequelize.models.book,
-                include: this.sequelize.models.libraryItem
-              },
-              {
-                model: this.sequelize.models.podcastEpisode,
-                include: {
-                  model: this.sequelize.models.podcast,
-                  include: this.sequelize.models.libraryItem
-                }
-              }
-            ]
-          }
-        }
+        { model: book, include: libraryItem },
+        { model: podcastEpisode, include: { model: podcast, include: libraryItem } }
       ],
-      order: [['playlist', 'playlistMediaItems', 'order', 'ASC']]
+      order: [['order', 'ASC']]
     })
-
-    const playlists = []
-    for (const playlistMediaItem of playlistMediaItemsExpanded) {
-      const playlist = playlistMediaItem.playlist
-      if (playlists.some((p) => p.id === playlist.id)) continue
-
-      playlist.playlistMediaItems = playlist.playlistMediaItems.map((pmi) => {
-        if (pmi.mediaItemType === 'book' && pmi.book !== undefined) {
-          pmi.mediaItem = pmi.book
-          pmi.dataValues.mediaItem = pmi.dataValues.book
-        } else if (pmi.mediaItemType === 'podcastEpisode' && pmi.podcastEpisode !== undefined) {
-          pmi.mediaItem = pmi.podcastEpisode
-          pmi.dataValues.mediaItem = pmi.dataValues.podcastEpisode
-        }
-        delete pmi.book
-        delete pmi.dataValues.book
-        delete pmi.podcastEpisode
-        delete pmi.dataValues.podcastEpisode
-        return pmi
-      })
-      playlists.push(playlist)
-    }
     return playlists
+  }
+
+  /**
+   * Set `playlistMediaItems` of each playlist. Loading them in the same query as the playlists would need column names
+   * that are longer than Postgres allows.
+   *
+   * @param {Playlist[]} playlists
+   * @param {import('sequelize').FindOptions} options
+   */
+  static async loadMediaItems(playlists, options) {
+    const items = await this.sequelize.models.playlistMediaItem.findAll({ ...options, where: { playlistId: playlists.map((playlist) => playlist.id) } })
+    const itemsByPlaylist = Map.groupBy(items, (item) => item.playlistId)
+    for (const playlist of playlists) playlist.playlistMediaItems = itemsByPlaylist.get(playlist.id) || []
   }
 
   /**
@@ -302,7 +257,11 @@ class Playlist extends Model {
           ]
         }
       ],
-      order: [['order', 'ASC']]
+      order: [
+        ['order', 'ASC'],
+        [this.sequelize.models.book, this.sequelize.models.author, this.sequelize.models.bookAuthor, 'createdAt', 'ASC'],
+        [this.sequelize.models.book, this.sequelize.models.series, 'bookSeries', 'createdAt', 'ASC']
+      ]
     })
   }
 

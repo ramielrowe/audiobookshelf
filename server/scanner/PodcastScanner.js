@@ -4,6 +4,7 @@ const { LogLevel } = require('../utils/constants')
 const { getTitleIgnorePrefix } = require('../utils/index')
 const AudioFileScanner = require('./AudioFileScanner')
 const Database = require('../Database')
+const { addedOrder } = require('../utils/queries/sqlExpressions')
 const { filePathToPOSIX, getFileTimestampsWithIno } = require('../utils/fileUtils')
 const AudioFile = require('../objects/files/AudioFile')
 const CoverManager = require('../managers/CoverManager')
@@ -49,7 +50,8 @@ class PodcastScanner {
         {
           model: Database.podcastEpisodeModel
         }
-      ]
+      ],
+      order: addedOrder(Database.podcastEpisodeModel)
     })
 
     /** @type {import('../models/PodcastEpisode')[]} */
@@ -360,7 +362,8 @@ class PodcastScanner {
 
     // Load for emitting to client
     libraryItem.media = await libraryItem.getMedia({
-      include: Database.podcastEpisodeModel
+      include: Database.podcastEpisodeModel,
+      order: addedOrder(Database.podcastEpisodeModel)
     })
 
     await this.saveMetadataFile(libraryItem, libraryScan)

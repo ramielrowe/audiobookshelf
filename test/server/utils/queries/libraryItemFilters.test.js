@@ -96,14 +96,20 @@ describe('libraryItemFilters', () => {
     })
 
     it('ignores accents in the library unless the query has accents', async function () {
-      if (!process.env.NUSQLITE3_PATH || Database.sequelize.getDialect() !== 'sqlite') return this.skip()
-      await Database.loadExtension(process.env.NUSQLITE3_PATH)
-      Database.supportsUnaccent = true
+      // Only SQLite needs the extension
+      if (Database.sequelize.getDialect() === 'sqlite') {
+        if (!process.env.NUSQLITE3_PATH) return this.skip()
+        await Database.loadExtension(process.env.NUSQLITE3_PATH)
+        Database.supportsUnaccent = true
+      }
 
       expect(itemTitles((await search('zoe')).book)).to.deep.equal(['Zoë'])
       expect((await search('zoe')).authors.map((author) => author.name)).to.deep.equal(['Zoé Zola'])
       expect(itemTitles((await search('ZOË')).book)).to.deep.equal(['Zoë'])
       expect((await search('Zoë')).authors).to.deep.equal([])
+
+      await books.books.zoe.update({ title: 'Nesbø Łódź' })
+      expect(itemTitles((await search('nesbo lodz')).book)).to.deep.equal(['Nesbø Łódź'])
     })
   })
 
