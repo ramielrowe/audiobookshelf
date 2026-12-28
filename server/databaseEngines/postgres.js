@@ -1,7 +1,7 @@
 const { Sequelize, DataTypes, Utils } = require('sequelize')
 
 const Logger = require('../Logger')
-const { exportToSqlite } = require('../utils/sqliteFile')
+const { exportToSqlite, importFromSqlite } = require('../utils/sqliteFile')
 const { uuidOrNoMatch } = require('../utils/queries/sqlExpressions')
 
 const MIN_VERSION = 13
@@ -258,6 +258,22 @@ module.exports = (url) => ({
    */
   async backup(sequelize, dbPath, backupPath) {
     await exportToSqlite(sequelize, backupPath)
+  },
+
+  /**
+   * Replace all data with that of a backup. On SQLite, BackupManager replaces the database file instead.
+   *
+   * @param {Sequelize} sequelize
+   * @param {string} directory - Has the file absdatabase.sqlite
+   * @param {() => Promise<void>} disconnect - Closes `sequelize`. Called when the file is ready to be copied, because
+   *   anything the server saves after that would end up in the restored data
+   */
+  async restore(sequelize, directory, disconnect) {
+    const target = this.createSequelize(null, { logging: false })
+    const { problems } = await importFromSqlite(sequelize, directory, { beforeCopy: disconnect, target }).finally(() => target.close())
+    for (const { table, column, action, count, examples } of problems) {
+      Logger.warn(`[Database] Postgres can't store all data of the backup: ${action} in ${table}.${column} (${count} rows, such as ${examples.join(', ')})`)
+    }
   },
 
   /**

@@ -1,8 +1,11 @@
+const Path = require('path')
 const { DataTypes, QueryTypes } = require('sequelize')
 
+const packageJson = require('../../package.json')
 const sqliteEngine = require('../databaseEngines/sqlite')
 const fs = require('../libs/fsExtra')
 const Logger = require('../Logger')
+const MigrationManager = require('../managers/MigrationManager')
 const copyDatabase = require('./copyDatabase')
 
 const COLUMN_SETTINGS = ['allowNull', 'defaultValue', 'primaryKey', 'unique', 'references', 'onDelete', 'onUpdate']
@@ -66,4 +69,47 @@ async function exportToSqlite(postgres, path) {
   await sqlite.close()
 }
 
-module.exports = { exportToSqlite }
+/**
+ * Throws an error if this is not a database of the server. A migration or a copy might succeed on an empty one.
+ *
+ * @param {import('sequelize').Sequelize} sqlite
+ */
+async function checkContents(sqlite) {
+  const tables = await sqlite.getQueryInterface().showAllTables()
+  const isComplete = ['users', 'libraryItems', 'settings'].every((name) => tables.includes(name))
+  // Every server has a user, because someone has to set it up
+  const users = isComplete ? await sqlite.query('SELECT id FROM users LIMIT 1', { type: QueryTypes.SELECT }) : []
+  if (!users.length) throw new Error('The SQLite file does not have the data of an Audiobookshelf server')
+}
+
+/**
+ * Replace everything in a Postgres database with the data of a SQLite database, which can be of another server version.
+ * If anything fails, the Postgres database is not changed.
+ *
+ * @param {import('sequelize').Sequelize} postgres - With the models of the server
+ * @param {string} directory - Has the file absdatabase.sqlite, which is upgraded to this server version
+ * @param {{ beforeCopy?: () => Promise<void>, target?: import('sequelize').Sequelize }} [options] - `beforeCopy` runs
+ *   when the file is ready. If it disconnects the server, `target` must be another connection to the same database
+ * @returns {Promise<import('./copyDatabase').CopyReport>}
+ */
+async function importFromSqlite(postgres, directory, { beforeCopy, target = postgres } = {}) {
+  // Going back to an older version needs the migrations of the newer one, which that server saved here
+  const savedMigrations = Path.join(global.ConfigPath, 'migrations')
+  if (await fs.pathExists(savedMigrations)) await fs.copy(savedMigrations, Path.join(directory, 'migrations'))
+
+  const sqlite = sqliteEngine.createSequelize(Path.join(directory, 'absdatabase.sqlite'), { logging: false })
+  try {
+    await checkContents(sqlite)
+    const migrationManager = new MigrationManager(sqlite, false, directory)
+    await migrationManager.init(packageJson.version)
+    await migrationManager.runMigrations({ exitOnFailure: false })
+    await createMissingTables(postgres, sqlite)
+    await beforeCopy?.()
+    return await copyDatabase(sqlite, target)
+  } finally {
+    // A failed migration has already closed it, and closing it twice throws
+    await sqlite.close().catch(() => {})
+  }
+}
+
+module.exports = { exportToSqlite, importFromSqlite }

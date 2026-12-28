@@ -69,7 +69,10 @@ class MigrationManager {
     this.initialized = true
   }
 
-  async runMigrations() {
+  /**
+   * @param {{ exitOnFailure?: boolean }} [options] - If false, a failure on SQLite is thrown after undoing all changes
+   */
+  async runMigrations({ exitOnFailure = true } = {}) {
     if (!this.initialized) throw new Error('MigrationManager is not initialized. Call init() first.')
 
     if (this.isDatabaseNew) {
@@ -141,6 +144,7 @@ class MigrationManager {
         await fs.move(backupDbPath, originalDbPath, { overwrite: true })
         Logger.info('[MigrationManager] Restored the original database from the backup.')
 
+        if (!exitOnFailure) throw error
         Logger.info('[MigrationManager] Migration failed. Exiting Audiobookshelf with code 1.')
         process.exit(1)
       }
