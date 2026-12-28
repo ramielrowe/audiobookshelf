@@ -24,7 +24,6 @@
   "utils/queries/libraryFilters.test.js": [
     "libraryFilters book library applies library settings and user permissions to recently added series",
     "libraryFilters book library continue series leaves out books the user cannot access",
-    "libraryFilters book library counts books per author",
     "libraryFilters book library discover applies user permissions",
     "libraryFilters book library discover leaves out series the user has started",
     "libraryFilters book library discover offers unstarted books and the first book of unstarted series",
@@ -37,7 +36,6 @@
     "libraryItemFilters items by value finds the items of a series and of a collection",
     "libraryItemFilters library stats counts books per genre",
     "libraryItemFilters library stats lists the largest items with their size as a number",
-    "libraryItemFilters library stats totals size, duration, audio files and books as numbers",
     "libraryItemFilters search books counts matching narrators, tags and genres",
     "libraryItemFilters search books hides books the user cannot access",
     "libraryItemFilters search books hides series without books the user can access",
@@ -126,10 +124,7 @@
   ],
   "utils/queries/stats.test.js": [
     "stats queries adminStats.getStatsForYear counts books from earlier years in the overall totals only",
-    "stats queries adminStats.getStatsForYear returns zeros when there are no books",
     "stats queries adminStats.getStatsForYear totals what was added and listened to in a year",
-    "stats queries server totals totals audio files as numbers",
-    "stats queries server totals totals sizes and items as numbers",
     "stats queries userStats.getStatsForYear totals one user's year"
   ]
 }

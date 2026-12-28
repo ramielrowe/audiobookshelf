@@ -159,10 +159,10 @@ module.exports = {
       totalBooksAddedSize,
       totalBooksAddedDuration: Math.round(totalBooksAddedDuration),
       booksAddedWithCovers: booksWithCovers,
-      totalBooksSize: totalStatResults?.totalSize || 0,
-      totalBooksDuration: totalStatResults?.totalDuration || 0,
+      totalBooksSize: Number(totalStatResults?.totalSize) || 0,
+      totalBooksDuration: Number(totalStatResults?.totalDuration) || 0,
       totalListeningTime,
-      numBooks: totalStatResults?.totalItems || 0,
+      numBooks: Number(totalStatResults?.totalItems) || 0,
       topAuthors,
       topNarrators,
       topGenres
@@ -185,16 +185,16 @@ module.exports = {
 
     return {
       books: {
-        totalSize: bookStats?.totalSize || 0,
-        numItems: bookStats?.numItems || 0
+        totalSize: Number(bookStats?.totalSize) || 0,
+        numItems: Number(bookStats?.numItems) || 0
       },
       podcasts: {
-        totalSize: podcastStats?.totalSize || 0,
-        numItems: podcastStats?.numItems || 0
+        totalSize: Number(podcastStats?.totalSize) || 0,
+        numItems: Number(podcastStats?.numItems) || 0
       },
       total: {
-        totalSize: (bookStats?.totalSize || 0) + (podcastStats?.totalSize || 0),
-        numItems: (bookStats?.numItems || 0) + (podcastStats?.numItems || 0)
+        totalSize: (Number(bookStats?.totalSize) || 0) + (Number(podcastStats?.totalSize) || 0),
+        numItems: (Number(bookStats?.numItems) || 0) + (Number(podcastStats?.numItems) || 0)
       }
     }
   },
@@ -206,7 +206,7 @@ module.exports = {
    */
   async getNumAudioFiles() {
     const [numBookAudioFilesRow] = await Database.sequelize.query(`SELECT SUM(json_array_length(b."audioFiles")) AS "numAudioFiles" FROM books b;`)
-    const numBookAudioFiles = numBookAudioFilesRow[0]?.numAudioFiles || 0
+    const numBookAudioFiles = Number(numBookAudioFilesRow[0]?.numAudioFiles) || 0
     const numPodcastAudioFiles = await Database.podcastEpisodeModel.count()
     return {
       numBookAudioFiles,
