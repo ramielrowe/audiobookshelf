@@ -157,6 +157,17 @@ async function readVersion(sequelize) {
 }
 
 /**
+ * Throws an error if someone has set up the server on this database
+ *
+ * @param {import('sequelize').Sequelize} postgres
+ * @param {import('sequelize').Transaction} [transaction]
+ */
+async function checkIsEmpty(postgres, transaction) {
+  const [{ exists }] = await postgres.query('SELECT EXISTS (SELECT 1 FROM users) OR EXISTS (SELECT 1 FROM libraries) AS "exists"', { type: QueryTypes.SELECT, transaction })
+  if (exists) throw new Error('The Postgres database already has users or libraries, and copying would replace them. Use an empty database')
+}
+
+/**
  * Replace everything in a database with the data of another one, where one is SQLite and the other Postgres. Both must
  * have the tables of the same server version. The source is only read. If anything fails, the target is not changed.
  *
@@ -165,9 +176,12 @@ async function readVersion(sequelize) {
  *
  * @param {import('sequelize').Sequelize} source
  * @param {import('sequelize').Sequelize} target
+ * @param {object} [options]
+ * @param {boolean} [options.dryRun] - Do the same, and then undo it
+ * @param {boolean} [options.onlyIfEmpty] - Fail if the target, which must be Postgres, has users or libraries
  * @returns {Promise<CopyReport>}
  */
-async function copyDatabase(source, target) {
+async function copyDatabase(source, target, { dryRun = false, onlyIfEmpty = false } = {}) {
   const toPostgres = target.getDialect() === 'postgres'
   if (toPostgres === (source.getDialect() === 'postgres')) throw new Error('One database must be SQLite and the other Postgres')
 
@@ -214,8 +228,14 @@ async function copyDatabase(source, target) {
 
   // Read everything as it is at one moment, even if the server is running
   const readOptions = toPostgres ? { type: Transaction.TYPES.DEFERRED } : { isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ }
-  await source.transaction(readOptions, (sourceTransaction) =>
+  const dryRunFinished = new Error('Dry run finished')
+  const copyAll = (sourceTransaction) =>
     target.transaction(async (transaction) => {
+      if (onlyIfEmpty) {
+        // Nobody can add any until the copy is saved
+        await target.query('LOCK TABLE users, libraries IN ACCESS EXCLUSIVE MODE', { transaction })
+        await checkIsEmpty(target, transaction)
+      }
       const targetTables = tables.map((table) => `"${table.name}"`)
       if (toPostgres) await target.query(`TRUNCATE ${targetTables.join(', ')}`, { transaction })
       else for (const table of targetTables.reverse()) await target.query(`DELETE FROM ${table}`, { transaction })
@@ -257,9 +277,14 @@ async function copyDatabase(source, target) {
         }
         Logger.info(`[copyDatabase] Copied ${report.rows[name]} rows of ${name}`)
       }
+      // An error is what makes Sequelize undo the transaction
+      if (dryRun) throw dryRunFinished
     })
-  )
+  await source.transaction(readOptions, copyAll).catch((error) => {
+    if (error !== dryRunFinished) throw error
+  })
   return report
 }
 
 module.exports = copyDatabase
+module.exports.checkIsEmpty = checkIsEmpty

@@ -88,11 +88,15 @@ async function checkContents(sqlite) {
  *
  * @param {import('sequelize').Sequelize} postgres - With the models of the server
  * @param {string} directory - Has the file absdatabase.sqlite, which is upgraded to this server version
- * @param {{ beforeCopy?: () => Promise<void>, target?: import('sequelize').Sequelize }} [options] - `beforeCopy` runs
- *   when the file is ready. If it disconnects the server, `target` must be another connection to the same database
+ * @param {object} [options]
+ * @param {() => Promise<void>} [options.beforeCopy] - Runs when the file is ready to be copied
+ * @param {import('sequelize').Sequelize} [options.target] - Another connection to the same database, which is needed if
+ *   `beforeCopy` disconnects the server
+ * @param {boolean} [options.dryRun] - See copyDatabase
+ * @param {boolean} [options.onlyIfEmpty] - See copyDatabase
  * @returns {Promise<import('./copyDatabase').CopyReport>}
  */
-async function importFromSqlite(postgres, directory, { beforeCopy, target = postgres } = {}) {
+async function importFromSqlite(postgres, directory, { beforeCopy, target = postgres, ...copyOptions } = {}) {
   // Going back to an older version needs the migrations of the newer one, which that server saved here
   const savedMigrations = Path.join(global.ConfigPath, 'migrations')
   if (await fs.pathExists(savedMigrations)) await fs.copy(savedMigrations, Path.join(directory, 'migrations'))
@@ -105,7 +109,7 @@ async function importFromSqlite(postgres, directory, { beforeCopy, target = post
     await migrationManager.runMigrations({ exitOnFailure: false })
     await createMissingTables(postgres, sqlite)
     await beforeCopy?.()
-    return await copyDatabase(sqlite, target)
+    return await copyDatabase(sqlite, target, copyOptions)
   } finally {
     // A failed migration has already closed it, and closing it twice throws
     await sqlite.close().catch(() => {})
