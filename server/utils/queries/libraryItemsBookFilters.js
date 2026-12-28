@@ -6,7 +6,7 @@ const authorFilters = require('./authorFilters')
 const ShareManager = require('../../managers/ShareManager')
 const { profile } = require('../profiler')
 const stringifySequelizeQuery = require('../stringifySequelizeQuery')
-const { jsonEach, isJson, jsonEntryCount, textToInteger, textToFloat } = require('./sqlExpressions')
+const { jsonEach, isJson, jsonEntryCount, textToInteger, textToFloat, containsText, addedOrder, pagedOrder } = require('./sqlExpressions')
 const countCache = new Map()
 
 module.exports = {
@@ -286,7 +286,7 @@ module.exports = {
       return [[Sequelize.literal('"libraryItem"."authorNamesFirstLast" COLLATE "NOCASE"'), dir], getTitleOrder()]
     } else if (sortBy === 'media.metadata.title') {
       if (collapseseries) {
-        return [[Sequelize.literal('display_title COLLATE "NOCASE"'), dir]]
+        return [[Sequelize.literal('display_title'), dir]]
       }
       return [getTitleOrder()]
     } else if (sortBy === 'sequence') {
@@ -602,9 +602,9 @@ module.exports = {
       // Postgres does not allow an empty list
       const bookSeriesIds = bookSeriesToInclude.map((v) => `'${v.id}'`).join(', ') || 'NULL'
       if (global.ServerSettings.sortingIgnorePrefix) {
-        bookAttributes.include.push([Sequelize.literal(`COALESCE((SELECT s."nameIgnorePrefix" FROM "bookSeries" AS bs, series AS s WHERE bs."seriesId" = s.id AND bs."bookId" = book.id AND bs.id IN (${bookSeriesIds})), "libraryItem"."titleIgnorePrefix")`), 'display_title'])
+        bookAttributes.include.push([Sequelize.literal(`COALESCE((SELECT s."nameIgnorePrefix" FROM "bookSeries" AS bs, series AS s WHERE bs."seriesId" = s.id AND bs."bookId" = book.id AND bs.id IN (${bookSeriesIds})), "libraryItem"."titleIgnorePrefix") COLLATE "NOCASE"`), 'display_title'])
       } else {
-        bookAttributes.include.push([Sequelize.literal(`COALESCE((SELECT s."name" FROM "bookSeries" AS bs, series AS s WHERE bs."seriesId" = s.id AND bs."bookId" = book.id AND bs.id IN (${bookSeriesIds})), "libraryItem"."title")`), 'display_title'])
+        bookAttributes.include.push([Sequelize.literal(`COALESCE((SELECT s."name" FROM "bookSeries" AS bs, series AS s WHERE bs."seriesId" = s.id AND bs."bookId" = book.id AND bs.id IN (${bookSeriesIds})), "libraryItem"."title") COLLATE "NOCASE"`), 'display_title'])
       }
     }
 
@@ -624,7 +624,7 @@ module.exports = {
         authorInclude,
         ...bookIncludes
       ],
-      order: sortOrder,
+      order: pagedOrder(sortOrder),
       subQuery: false
     }
 
@@ -764,7 +764,7 @@ module.exports = {
         attributes: ['bookId', 'sequence'],
         separate: true,
         subQuery: false,
-        order: [[Sequelize.literal(`${textToFloat('sequence')} ASC NULLS LAST`)]],
+        order: [[Sequelize.literal(`${textToFloat('sequence')} ASC NULLS LAST`)], [Database.bookModel, Database.authorModel, Database.bookAuthorModel, 'createdAt', 'ASC']],
         where: {
           '$book.mediaProgresses.isFinished$': {
             [Sequelize.Op.or]: [null, false]
@@ -982,6 +982,7 @@ module.exports = {
           include: {
             model: Database.authorModel
           },
+          order: [['createdAt', 'ASC']],
           separate: true
         },
         {
@@ -990,6 +991,7 @@ module.exports = {
           include: {
             model: Database.seriesModel
           },
+          order: [['createdAt', 'ASC']],
           separate: true
         }
       ],
@@ -1065,6 +1067,10 @@ module.exports = {
             attributes: ['sequence']
           }
         }
+      ],
+      order: [
+        [Database.authorModel, Database.bookAuthorModel, 'createdAt', 'ASC'],
+        [Database.seriesModel, 'bookSeries', 'createdAt', 'ASC']
       ]
     })
 
@@ -1108,20 +1114,7 @@ module.exports = {
     const books = await Database.bookModel.findAll({
       where: [
         {
-          [Sequelize.Op.or]: [
-            Sequelize.literal(matchTitle),
-            Sequelize.literal(matchSubtitle),
-            {
-              asin: {
-                [Sequelize.Op.substring]: query
-              }
-            },
-            {
-              isbn: {
-                [Sequelize.Op.substring]: query
-              }
-            }
-          ]
+          [Sequelize.Op.or]: [Sequelize.literal(matchTitle), Sequelize.literal(matchSubtitle), Sequelize.literal(containsText('book.asin', query)), Sequelize.literal(containsText('book.isbn', query))]
         },
         ...userPermissionBookWhere.bookWhere
       ],
@@ -1138,6 +1131,7 @@ module.exports = {
           include: {
             model: Database.seriesModel
           },
+          order: [['createdAt', 'ASC']],
           separate: true
         },
         {
@@ -1145,11 +1139,13 @@ module.exports = {
           include: {
             model: Database.authorModel
           },
+          order: [['createdAt', 'ASC']],
           separate: true
         }
       ],
       subQuery: false,
       distinct: true,
+      order: addedOrder(),
       limit,
       offset
     })
@@ -1181,7 +1177,7 @@ module.exports = {
 
     // Search narrators
     const narratorMatches = []
-    const [narratorResults] = await Database.sequelize.query(`SELECT value, count(*) AS "numBooks" FROM books b, "libraryItems" li, ${jsonEach('b.narrators')} WHERE ${isJson('b.narrators')} AND ${matchJsonValue} AND b.id = li."mediaId" AND li."libraryId" = :libraryId GROUP BY value LIMIT :limit OFFSET :offset;`, {
+    const [narratorResults] = await Database.sequelize.query(`SELECT value, count(*) AS "numBooks" FROM books b, "libraryItems" li, ${jsonEach('b.narrators')} WHERE ${isJson('b.narrators')} AND ${matchJsonValue} AND b.id = li."mediaId" AND li."libraryId" = :libraryId GROUP BY value ORDER BY value LIMIT :limit OFFSET :offset;`, {
       replacements: {
         libraryId: library.id,
         limit,
@@ -1198,7 +1194,7 @@ module.exports = {
 
     // Search tags
     const tagMatches = []
-    const [tagResults] = await Database.sequelize.query(`SELECT value, count(*) AS "numItems" FROM books b, "libraryItems" li, ${jsonEach('b.tags')} WHERE ${isJson('b.tags')} AND ${matchJsonValue} AND b.id = li."mediaId" AND li."libraryId" = :libraryId GROUP BY value ORDER BY "numItems" DESC LIMIT :limit OFFSET :offset;`, {
+    const [tagResults] = await Database.sequelize.query(`SELECT value, count(*) AS "numItems" FROM books b, "libraryItems" li, ${jsonEach('b.tags')} WHERE ${isJson('b.tags')} AND ${matchJsonValue} AND b.id = li."mediaId" AND li."libraryId" = :libraryId GROUP BY value ORDER BY "numItems" DESC, value LIMIT :limit OFFSET :offset;`, {
       replacements: {
         libraryId: library.id,
         limit,
@@ -1215,7 +1211,7 @@ module.exports = {
 
     // Search genres
     const genreMatches = []
-    const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS "numItems" FROM books b, "libraryItems" li, ${jsonEach('b.genres')} WHERE ${isJson('b.genres')} AND ${matchJsonValue} AND b.id = li."mediaId" AND li."libraryId" = :libraryId GROUP BY value ORDER BY "numItems" DESC LIMIT :limit OFFSET :offset;`, {
+    const [genreResults] = await Database.sequelize.query(`SELECT value, count(*) AS "numItems" FROM books b, "libraryItems" li, ${jsonEach('b.genres')} WHERE ${isJson('b.genres')} AND ${matchJsonValue} AND b.id = li."mediaId" AND li."libraryId" = :libraryId GROUP BY value ORDER BY "numItems" DESC, value LIMIT :limit OFFSET :offset;`, {
       replacements: {
         libraryId: library.id,
         limit,
@@ -1255,6 +1251,7 @@ module.exports = {
       },
       subQuery: false,
       distinct: true,
+      order: addedOrder(),
       limit,
       offset
     })
@@ -1345,7 +1342,7 @@ module.exports = {
           libraryId
         }
       },
-      order: [['duration', 'DESC']],
+      order: pagedOrder([['duration', 'DESC']]),
       limit
     })
     return books.map((book) => {

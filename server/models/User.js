@@ -5,6 +5,7 @@ const { LRUCache } = require('lru-cache')
 const Logger = require('../Logger')
 const SocketAuthority = require('../SocketAuthority')
 const { isNullOrNaN } = require('../utils')
+const { addedOrder } = require('../utils/queries/sqlExpressions')
 
 class UserCache {
   constructor() {
@@ -443,7 +444,8 @@ class User extends Model {
    */
   static async getMinifiedUserObjects() {
     const users = await this.findAll({
-      attributes: ['id', 'username']
+      attributes: ['id', 'username'],
+      order: addedOrder()
     })
     return users.map((u) => {
       return {

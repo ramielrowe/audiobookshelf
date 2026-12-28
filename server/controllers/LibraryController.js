@@ -24,7 +24,7 @@ const libraryFilters = require('../utils/queries/libraryFilters')
 const libraryItemsPodcastFilters = require('../utils/queries/libraryItemsPodcastFilters')
 const authorFilters = require('../utils/queries/authorFilters')
 const zipHelpers = require('../utils/zipHelpers')
-const { jsonEntryCount, jsonText } = require('../utils/queries/sqlExpressions')
+const { jsonEntryCount, jsonText, pagedOrder } = require('../utils/queries/sqlExpressions')
 
 /**
  * @typedef RequestUserObject
@@ -1043,7 +1043,7 @@ class LibraryController {
     // create order, limit and offset for pagination
     let offset = isPaginated ? payload.page * payload.limit : undefined
     let limit = isPaginated ? payload.limit : undefined
-    let order = undefined
+    let order = []
     const direction = payload.sortDesc ? 'DESC' : 'ASC'
     if (payload.sortBy === 'name') {
       order = [[Sequelize.literal('"author"."name" COLLATE "NOCASE"'), direction]]
@@ -1073,7 +1073,7 @@ class LibraryController {
           attributes: []
         }
       },
-      order: order,
+      order: pagedOrder(order),
       limit: limit,
       offset: offset,
       distinct: true

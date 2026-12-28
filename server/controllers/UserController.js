@@ -3,6 +3,7 @@ const uuidv4 = require('uuid').v4
 const Logger = require('../Logger')
 const SocketAuthority = require('../SocketAuthority')
 const Database = require('../Database')
+const { addedOrder } = require('../utils/queries/sqlExpressions')
 
 const { toNumber } = require('../utils/index')
 
@@ -32,7 +33,7 @@ class UserController {
     const includes = (req.query.include || '').split(',').map((i) => i.trim())
 
     // Minimal toJSONForBrowser does not include mediaProgress and bookmarks
-    const allUsers = await Database.userModel.findAll()
+    const allUsers = await Database.userModel.findAll({ order: addedOrder() })
     const users = allUsers.map((u) => u.toOldJSONForBrowser(true))
 
     if (includes.includes('latestSession')) {
@@ -79,7 +80,8 @@ class UserController {
             attributes: ['id', 'title', 'coverPath', 'updatedAt']
           }
         }
-      ]
+      ],
+      order: addedOrder()
     })
 
     const oldMediaProgresses = mediaProgresses.map((mp) => {

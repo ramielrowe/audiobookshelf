@@ -172,7 +172,7 @@ class Series extends Model {
           }
         }
       ],
-      order: [[literal(`${textToFloat('"bookSeries"."sequence"')} ASC NULLS LAST`)]]
+      order: [[literal(`${textToFloat('"bookSeries"."sequence"')} ASC NULLS LAST`)], [this.sequelize.models.author, this.sequelize.models.bookAuthor, 'createdAt', 'ASC'], [this.sequelize.models.series, 'bookSeries', 'createdAt', 'ASC']]
     })
   }
 

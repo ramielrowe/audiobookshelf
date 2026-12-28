@@ -4,6 +4,7 @@ const BookFinder = require('../finders/BookFinder')
 const PodcastFinder = require('../finders/PodcastFinder')
 const AuthorFinder = require('../finders/AuthorFinder')
 const Database = require('../Database')
+const { addedOrder } = require('../utils/queries/sqlExpressions')
 const { isValidASIN, getQueryParamAsString, ValidationError, NotFoundError } = require('../utils')
 
 // Provider name mappings for display purposes
@@ -218,7 +219,7 @@ class SearchController {
    * @param {Response} res
    */
   async getAllProviders(req, res) {
-    const customProviders = await Database.customMetadataProviderModel.findAll()
+    const customProviders = await Database.customMetadataProviderModel.findAll({ order: addedOrder() })
 
     const customBookProviders = customProviders.filter((p) => p.mediaType === 'book')
     const customPodcastProviders = customProviders.filter((p) => p.mediaType === 'podcast')

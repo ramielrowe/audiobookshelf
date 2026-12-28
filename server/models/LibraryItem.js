@@ -4,6 +4,7 @@ const fsExtra = require('../libs/fsExtra')
 const Logger = require('../Logger')
 const libraryFilters = require('../utils/queries/libraryFilters')
 const { filePathToPOSIX, getFileTimestampsWithIno } = require('../utils/fileUtils')
+const { addedOrder, pagedOrder } = require('../utils/queries/sqlExpressions')
 const LibraryFile = require('../objects/files/LibraryFile')
 const Book = require('./Book')
 const Podcast = require('./Podcast')
@@ -117,7 +118,7 @@ class LibraryItem extends Model {
         }
       ],
       order: [
-        ['createdAt', 'ASC'],
+        ...pagedOrder([['createdAt', 'ASC']]),
         // Ensure author & series stay in the same order
         [this.sequelize.models.book, this.sequelize.models.author, this.sequelize.models.bookAuthor, 'createdAt', 'ASC'],
         [this.sequelize.models.book, this.sequelize.models.series, 'bookSeries', 'createdAt', 'ASC']
@@ -184,7 +185,8 @@ class LibraryItem extends Model {
     if (podcasts.length) {
       const podcastIds = podcasts.map((p) => p.id)
       const episodes = await this.sequelize.models.podcastEpisode.findAll({
-        where: { podcastId: podcastIds }
+        where: { podcastId: podcastIds },
+        order: addedOrder()
       })
       const episodesByPodcastId = new Map()
       for (const episode of episodes) {
@@ -225,7 +227,8 @@ class LibraryItem extends Model {
           {
             model: this.sequelize.models.podcastEpisode
           }
-        ]
+        ],
+        order: addedOrder(this.sequelize.models.podcastEpisode)
       })
     } else {
       libraryItem.media = await libraryItem.getMedia({
@@ -277,7 +280,8 @@ class LibraryItem extends Model {
           {
             model: this.sequelize.models.podcastEpisode
           }
-        ]
+        ],
+        order: addedOrder(this.sequelize.models.podcastEpisode)
       })
     } else {
       libraryItem.media = await libraryItem.getMedia({
@@ -906,7 +910,8 @@ class LibraryItem extends Model {
           {
             model: this.sequelize.models.podcastEpisode
           }
-        ]
+        ],
+        order: addedOrder(this.sequelize.models.podcastEpisode)
       })
     } else {
       return this.getMedia({

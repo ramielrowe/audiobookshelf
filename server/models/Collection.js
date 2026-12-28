@@ -72,7 +72,12 @@ class Collection extends Model {
         },
         ...collectionIncludes
       ],
-      order: [[this.sequelize.models.book, this.sequelize.models.collectionBook, 'order', 'ASC']]
+      order: [
+        [this.sequelize.models.book, this.sequelize.models.collectionBook, 'order', 'ASC'],
+        // Ensure author & series stay in the same order
+        [this.sequelize.models.book, this.sequelize.models.author, this.sequelize.models.bookAuthor, 'createdAt', 'ASC'],
+        [this.sequelize.models.book, this.sequelize.models.series, 'bookSeries', 'createdAt', 'ASC']
+      ]
     })
     // TODO: Handle user permission restrictions on initial query
     return collections
@@ -139,7 +144,12 @@ class Collection extends Model {
           ]
         }
       ],
-      order: [[this.sequelize.models.book, this.sequelize.models.collectionBook, 'order', 'ASC']]
+      order: [
+        [this.sequelize.models.book, this.sequelize.models.collectionBook, 'order', 'ASC'],
+        // Ensure author & series stay in the same order
+        [this.sequelize.models.book, this.sequelize.models.author, this.sequelize.models.bookAuthor, 'createdAt', 'ASC'],
+        [this.sequelize.models.book, this.sequelize.models.series, 'bookSeries', 'createdAt', 'ASC']
+      ]
     })
   }
 
@@ -208,7 +218,7 @@ class Collection extends Model {
           }
         }
       ],
-      order: [Sequelize.literal('"collectionBook"."order" ASC')]
+      order: [Sequelize.literal('"collectionBook"."order" ASC'), [this.sequelize.models.author, this.sequelize.models.bookAuthor, 'createdAt', 'ASC'], [this.sequelize.models.series, 'bookSeries', 'createdAt', 'ASC']]
     })
   }
 

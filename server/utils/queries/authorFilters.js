@@ -1,5 +1,6 @@
 const Sequelize = require('sequelize')
 const Database = require('../../Database')
+const { addedOrder } = require('./sqlExpressions')
 
 module.exports = {
   /**
@@ -68,6 +69,7 @@ module.exports = {
       attributes: {
         include: [[Sequelize.literal('(SELECT count(*) FROM "bookAuthors" ba WHERE ba."authorId" = author.id)'), 'numBooks']]
       },
+      order: addedOrder(),
       limit,
       offset
     })

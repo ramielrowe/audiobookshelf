@@ -17,6 +17,15 @@ async function runOnServer(serverUrl, sql) {
 }
 
 /**
+ * Fail a query with a name that Postgres would cut off without an error. Sequelize makes them for deep includes, such
+ * as "playlistMediaItems.podcastEpisode.podcast.libraryItem.id", and does not find the values under the shorter name.
+ */
+function checkNames(sql) {
+  const [name] = sql.match(/"[^"]{64,}"(?=[,. ])/) || []
+  if (name && sql.includes(`AS ${name}`)) throw new Error(`Postgres cuts off the name ${name}`)
+}
+
+/**
  * Connect to an empty Postgres database. The first call creates it, and later calls empty its tables, which is much
  * faster than creating them again for every test.
  *
@@ -25,7 +34,7 @@ async function runOnServer(serverUrl, sql) {
  */
 async function connectToPostgres(serverUrl) {
   if (!created) await runOnServer(serverUrl, `CREATE DATABASE ${DATABASE_NAME}`)
-  const sequelize = new Sequelize(urlFor(serverUrl, DATABASE_NAME), { dialect: 'postgres', logging: false })
+  const sequelize = new Sequelize(urlFor(serverUrl, DATABASE_NAME), { dialect: 'postgres', logging: checkNames })
 
   if (!created) {
     created = true

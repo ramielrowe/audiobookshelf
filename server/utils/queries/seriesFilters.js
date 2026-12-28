@@ -2,7 +2,7 @@ const Sequelize = require('sequelize')
 const Logger = require('../../Logger')
 const Database = require('../../Database')
 const libraryItemsBookFilters = require('./libraryItemsBookFilters')
-const { jsonEntryCount } = require('./sqlExpressions')
+const { jsonEntryCount, pagedOrder } = require('./sqlExpressions')
 
 module.exports = {
   decode(text) {
@@ -179,11 +179,15 @@ module.exports = {
               }
             ]
           },
+          order: [
+            [Database.bookModel, Database.authorModel, Database.bookAuthorModel, 'createdAt', 'ASC'],
+            [Database.bookModel, Database.seriesModel, 'bookSeries', 'createdAt', 'ASC']
+          ],
           separate: true
         },
         ...seriesIncludes
       ],
-      order
+      order: pagedOrder(order)
     })
 
     // Map series to old series
