@@ -1,4 +1,5 @@
 const { Sequelize } = require('sequelize')
+const sqlite3 = require('sqlite3')
 
 const fs = require('../libs/fsExtra')
 const Logger = require('../Logger')
@@ -206,6 +207,37 @@ module.exports = {
     await addBookAuthorsTriggerIfNotExists('insert')
     await addBookAuthorsTriggerIfNotExists('delete')
     await addAuthorsUpdateTriggerIfNotExists()
+  },
+
+  /**
+   * Copy the database to a new SQLite file while the server is running
+   *
+   * @see https://github.com/TryGhost/node-sqlite3/pull/1116
+   * @param {Sequelize} sequelize - Not used
+   * @param {string} dbPath
+   * @param {string} backupPath
+   * @returns {Promise<void>}
+   */
+  backup(sequelize, dbPath, backupPath) {
+    const db = new sqlite3.Database(dbPath)
+    return new Promise(async (resolve, reject) => {
+      const backup = db.backup(backupPath)
+      backup.step(-1)
+      backup.finish()
+
+      // Max time ~2 mins
+      for (let i = 0; i < 240; i++) {
+        if (backup.completed) {
+          return resolve()
+        } else if (backup.failed) {
+          return reject(backup.message || 'Unknown failure reason')
+        }
+        await new Promise((r) => setTimeout(r, 500))
+      }
+
+      Logger.error(`[BackupManager] Backup sqlite timed out`)
+      reject('Backup timed out')
+    })
   },
 
   convertToSnakeCase(str) {

@@ -1,6 +1,7 @@
 const { Sequelize, DataTypes, Utils } = require('sequelize')
 
 const Logger = require('../Logger')
+const { exportToSqlite } = require('../utils/sqliteFile')
 const { uuidOrNoMatch } = require('../utils/queries/sqlExpressions')
 
 const MIN_VERSION = 13
@@ -33,13 +34,17 @@ function convertColumn(column) {
 const isTextSortIndex = (fields) => !!fields?.some((field) => field.collate)
 
 /**
- * Replace the column types of a model, before it is defined
+ * Replace the column types of a model, before it is defined. Backups use the original types and indexes.
  *
  * @param {import('sequelize').ModelAttributes} attributes
  * @param {import('sequelize').ModelOptions} options
  */
 function convertModel(attributes, options) {
-  for (const name in attributes) attributes[name] = convertColumn(attributes[name])
+  for (const name in attributes) {
+    const converted = convertColumn(attributes[name])
+    if (converted !== attributes[name]) attributes[name] = { ...(converted.type ? converted : { type: converted }), sqliteType: attributes[name].type || attributes[name] }
+  }
+  options.sqliteIndexes = options.indexes?.map((index) => ({ ...index }))
   options.indexes = options.indexes?.filter((index) => !isTextSortIndex(index.fields))
 }
 
@@ -242,6 +247,17 @@ module.exports = (url) => ({
     // Has the name of the SQLite collation. Unlike that one, it ignores the case of all letters and not only of A to Z
     await sequelize.query(`CREATE COLLATION IF NOT EXISTS "NOCASE" (provider = icu, locale = 'und-u-ks-level2', deterministic = false)`)
     return { supportsUnaccent: true, supportsUnicodeFoldings: true }
+  },
+
+  /**
+   * Copy the database to a new SQLite file while the server is running, so that backups are the same on both databases
+   *
+   * @param {Sequelize} sequelize
+   * @param {string} dbPath - Not used
+   * @param {string} backupPath
+   */
+  async backup(sequelize, dbPath, backupPath) {
+    await exportToSqlite(sequelize, backupPath)
   },
 
   /**
