@@ -24,6 +24,7 @@ const libraryFilters = require('../utils/queries/libraryFilters')
 const libraryItemsPodcastFilters = require('../utils/queries/libraryItemsPodcastFilters')
 const authorFilters = require('../utils/queries/authorFilters')
 const zipHelpers = require('../utils/zipHelpers')
+const { jsonEntryCount, jsonText } = require('../utils/queries/sqlExpressions')
 
 /**
  * @typedef RequestUserObject
@@ -1350,7 +1351,7 @@ class LibraryController {
         {
           libraryId: req.library.id
         },
-        Sequelize.where(Sequelize.literal(`(SELECT count(*) FROM json_each(libraryFiles) WHERE json_valid(libraryFiles) AND json_extract(json_each.value, "$.metadata.filename") = "${metadataFilename}")`), {
+        Sequelize.where(Sequelize.literal(jsonEntryCount('"libraryItem"."libraryFiles"', `${jsonText('json_each.value', 'metadata', 'filename')} = '${metadataFilename}'`)), {
           [Sequelize.Op.gte]: 1
         })
       ]

@@ -1,6 +1,7 @@
 const { DataTypes, Model, where, fn, col, literal } = require('sequelize')
 
 const { getTitlePrefixAtEnd, getTitleIgnorePrefix } = require('../utils/index')
+const { textToFloat } = require('../utils/queries/sqlExpressions')
 
 class Series extends Model {
   constructor(values, options) {
@@ -171,7 +172,7 @@ class Series extends Model {
           }
         }
       ],
-      order: [[literal('CAST("bookSeries"."sequence" AS FLOAT) ASC NULLS LAST')]]
+      order: [[literal(`${textToFloat('"bookSeries"."sequence"')} ASC NULLS LAST`)]]
     })
   }
 
