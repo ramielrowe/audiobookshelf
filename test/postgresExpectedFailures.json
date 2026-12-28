@@ -14,9 +14,6 @@
     "PodcastController batch episode endpoints batchDownloadEpisodes returns 404 when no downloadable episode files are found",
     "PodcastController batch episode endpoints batchGetEpisodes preserves request order, omits missing/non-podcast entries, and returns expanded episodes"
   ],
-  "models/sqlQueries.test.js": [
-    "model queries that use raw SQL Series.getBooksExpandedWithLibraryItem orders by numeric sequence with missing ones last"
-  ],
   "scanner/LibraryScanner.test.js": [
     "LibraryScanner.scanFolderUpdates recognises a file moved out of an item by its inode",
     "LibraryScanner.scanFolderUpdates treats a file with an unknown inode as new"
@@ -95,13 +92,11 @@
     "libraryItemsBookFilters.getFilteredLibraryItems filter matches tracks \"none\"",
     "libraryItemsBookFilters.getFilteredLibraryItems filter matches tracks \"single\"",
     "libraryItemsBookFilters.getFilteredLibraryItems filter reads the leading number of a published year when matching a decade",
-    "libraryItemsBookFilters.getFilteredLibraryItems series breaks ties by sequence when a series is sorted by something else",
     "libraryItemsBookFilters.getFilteredLibraryItems series collapses a filter that matches no series",
     "libraryItemsBookFilters.getFilteredLibraryItems series collapses each series into its first book and sorts it by series name",
     "libraryItemsBookFilters.getFilteredLibraryItems series collapses only the books that match a progress filter",
     "libraryItemsBookFilters.getFilteredLibraryItems series collapses series by name without its prefix when the server ignores prefixes",
     "libraryItemsBookFilters.getFilteredLibraryItems series ignores case when sorting collapsed series",
-    "libraryItemsBookFilters.getFilteredLibraryItems series orders a series by numeric sequence",
     "libraryItemsBookFilters.getFilteredLibraryItems series reads the leading number of a sequence and treats a missing one as highest",
     "libraryItemsBookFilters.getFilteredLibraryItems sort orders by author first name ignoring case, then title",
     "libraryItemsBookFilters.getFilteredLibraryItems sort orders by author last name, then title",

@@ -171,7 +171,7 @@ class Series extends Model {
           }
         }
       ],
-      order: [[literal('CAST(`bookSeries.sequence` AS FLOAT) ASC NULLS LAST')]]
+      order: [[literal('CAST("bookSeries"."sequence" AS FLOAT) ASC NULLS LAST')]]
     })
   }
 

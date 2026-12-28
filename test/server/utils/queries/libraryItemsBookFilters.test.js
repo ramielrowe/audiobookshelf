@@ -231,6 +231,11 @@ describe('libraryItemsBookFilters.getFilteredLibraryItems', () => {
       expect((await query({ filter: 'series', value, sort: 'sequence', desc: true })).titles).to.deep.equal(['Elder', 'Apple Pie', 'Date Night', 'banana split'])
     })
 
+    it('sorts books without a series by sequence without failing', async () => {
+      const { titles } = await query({ filter: 'series', value: 'no-series', sort: 'sequence' })
+      expect(titles).to.have.members(['Elder', 'Zoë'])
+    })
+
     it('breaks ties by sequence when a series is sorted by something else', async () => {
       const value = sample.series['The Saga'].id
       await Database.bookModel.update({ duration: 1 }, { where: {} })
