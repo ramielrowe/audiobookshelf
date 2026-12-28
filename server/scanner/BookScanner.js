@@ -1,6 +1,7 @@
 const uuidv4 = require('uuid').v4
 const Path = require('path')
 const sequelize = require('sequelize')
+const Logger = require('../Logger')
 const { LogLevel } = require('../utils/constants')
 const { getTitleIgnorePrefix, areEquivalent } = require('../utils/index')
 const parseNameString = require('../utils/parsers/parseNameString')
@@ -989,6 +990,12 @@ class BookScanner {
     )
   }
 
+  /** The scan can go on if this fails, and the authors or series then stay without books */
+  logRemoveError(error) {
+    Logger.error('[BookScanner] Failed to remove authors or series without books', error)
+    return []
+  }
+
   /**
    * Check authors that were removed from a book and remove them if they no longer have any books
    * keep authors without books that have a asin, description or imagePath
@@ -997,33 +1004,8 @@ class BookScanner {
    * @returns {Promise}
    */
   async checkAuthorsRemovedFromBooks(libraryId, scanLogger) {
-    const bookAuthorsToRemove = (
-      await Database.authorModel.findAll({
-        where: [
-          {
-            id: scanLogger.authorsRemovedFromBooks,
-            asin: {
-              [sequelize.Op.or]: [null, '']
-            },
-            description: {
-              [sequelize.Op.or]: [null, '']
-            },
-            imagePath: {
-              [sequelize.Op.or]: [null, '']
-            }
-          },
-          sequelize.where(sequelize.literal('(SELECT count(*) FROM "bookAuthors" ba WHERE ba."authorId" = author.id)'), 0)
-        ],
-        attributes: ['id'],
-        raw: true
-      })
-    ).map((au) => au.id)
+    const bookAuthorsToRemove = (await Database.authorModel.removeUnused(scanLogger.authorsRemovedFromBooks).catch(this.logRemoveError)).map((au) => au.id)
     if (bookAuthorsToRemove.length) {
-      await Database.authorModel.destroy({
-        where: {
-          id: bookAuthorsToRemove
-        }
-      })
       bookAuthorsToRemove.forEach((authorId) => {
         Database.removeAuthorFromFilterData(libraryId, authorId)
         // TODO: Clients were expecting full author in payload but its unnecessary
@@ -1040,24 +1022,8 @@ class BookScanner {
    * @returns {Promise}
    */
   async checkSeriesRemovedFromBooks(libraryId, scanLogger) {
-    const bookSeriesToRemove = (
-      await Database.seriesModel.findAll({
-        where: [
-          {
-            id: scanLogger.seriesRemovedFromBooks
-          },
-          sequelize.where(sequelize.literal('(SELECT count(*) FROM "bookSeries" bs WHERE bs."seriesId" = series.id)'), 0)
-        ],
-        attributes: ['id'],
-        raw: true
-      })
-    ).map((se) => se.id)
+    const bookSeriesToRemove = (await Database.seriesModel.removeEmpty(scanLogger.seriesRemovedFromBooks).catch(this.logRemoveError)).map((se) => se.id)
     if (bookSeriesToRemove.length) {
-      await Database.seriesModel.destroy({
-        where: {
-          id: bookSeriesToRemove
-        }
-      })
       // Close any open feeds for series
       await RssFeedManager.closeFeedsForEntityIds(bookSeriesToRemove)
 
