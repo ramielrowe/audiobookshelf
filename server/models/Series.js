@@ -94,6 +94,27 @@ class Series extends Model {
   }
 
   /**
+   * Remove the series that have no books
+   *
+   * @param {string[]} seriesIds
+   * @returns {Promise<{ id: string, name: string, libraryId: string }[]>} The removed series
+   */
+  static removeEmpty(seriesIds) {
+    return this.sequelize.transaction(async (transaction) => {
+      // Wait for changes to these series to finish, and make later ones wait. SQLite locks the whole database instead
+      await this.findAll({ where: { id: seriesIds }, attributes: ['id'], order: ['id'], lock: true, transaction })
+      const series = await this.findAll({
+        where: [{ id: seriesIds }, where(literal('(SELECT count(*) FROM "bookSeries" bs WHERE bs."seriesId" = series.id)'), 0)],
+        attributes: ['id', 'name', 'libraryId'],
+        raw: true,
+        transaction
+      })
+      if (series.length) await this.destroy({ where: { id: series.map((series) => series.id) }, transaction })
+      return series
+    })
+  }
+
+  /**
    * Initialize model
    * @param {import('../Database').sequelize} sequelize
    */

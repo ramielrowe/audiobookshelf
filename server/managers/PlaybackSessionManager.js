@@ -25,6 +25,9 @@ class PlaybackSessionManager {
 
     /** @type {PlaybackSession[]} */
     this.sessions = []
+
+    /** @type {WeakMap<PlaybackSession, Promise<void>>} The last save of each session */
+    this.sessionSaves = new WeakMap()
   }
 
   /**
@@ -438,7 +441,7 @@ class PlaybackSessionManager {
         data: updateResponse.mediaProgress.getOldMediaProgress()
       })
     }
-    this.saveSession(session)
+    await this.saveSession(session)
 
     return true
   }
@@ -462,15 +465,27 @@ class PlaybackSessionManager {
     return this.removeSession(session.id)
   }
 
-  saveSession(session) {
+  /**
+   * Save a session after its earlier saves have finished, so that it is not updated before it is created and an older
+   * state does not replace a newer one
+   *
+   * @param {PlaybackSession} session
+   */
+  async saveSession(session) {
     if (!session.timeListening) return // Do not save a session with no listening time
 
-    if (session.lastSave) {
-      return Database.updatePlaybackSession(session)
-    } else {
-      session.lastSave = Date.now()
-      return Database.createPlaybackSession(session)
+    const save = async () => {
+      if (session.lastSave) {
+        await Database.updatePlaybackSession(session)
+      } else {
+        session.lastSave = Date.now()
+        await Database.createPlaybackSession(session)
+      }
     }
+    const earlierSaves = this.sessionSaves.get(session) || Promise.resolve()
+    const saving = earlierSaves.then(save, save)
+    this.sessionSaves.set(session, saving)
+    await saving
   }
 
   /**

@@ -1,5 +1,5 @@
 const Path = require('path')
-const { Sequelize, Op } = require('sequelize')
+const { Sequelize, Transaction, Op } = require('sequelize')
 
 const packageJson = require('../package.json')
 const Logger = require('./Logger')
@@ -364,7 +364,9 @@ class Database {
    */
   async createRootUser(username, pash) {
     if (!this.sequelize) return false
-    const transaction = await this.sequelize.transaction()
+    // Two requests at the same time must not both find that there is no root user. SQLite never runs two transactions at
+    // the same time, and at this level Postgres makes one of them fail
+    const transaction = await this.sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE })
     try {
       const rootCount = await this.userModel.count({ where: { type: 'root' }, transaction })
       if (rootCount > 0) {
@@ -376,7 +378,8 @@ class Database {
       this.hasRootUser = true
       return true
     } catch (error) {
-      await transaction.rollback()
+      if (!transaction.finished) await transaction.rollback()
+      if (await this.userModel.getHasRootUser()) return false
       throw error
     }
   }

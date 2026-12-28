@@ -1,4 +1,4 @@
-const { DataTypes, Model, where, fn, col } = require('sequelize')
+const { DataTypes, Model, Op, where, fn, col, literal } = require('sequelize')
 const parseNameString = require('../utils/parsers/parseNameString')
 const htmlSanitizer = require('../utils/htmlSanitizer')
 
@@ -127,6 +127,28 @@ class Author extends Model {
       libraryId
     })
     return { author: newAuthor, created: true }
+  }
+
+  /**
+   * Remove the authors that have no books, asin, description and image
+   *
+   * @param {string[]} authorIds
+   * @returns {Promise<{ id: string, name: string, libraryId: string }[]>} The removed authors
+   */
+  static removeUnused(authorIds) {
+    return this.sequelize.transaction(async (transaction) => {
+      // Wait for changes to these authors to finish, and make later ones wait. SQLite locks the whole database instead
+      await this.findAll({ where: { id: authorIds }, attributes: ['id'], order: ['id'], lock: true, transaction })
+      const isEmpty = { [Op.or]: [null, ''] }
+      const authors = await this.findAll({
+        where: [{ id: authorIds, asin: isEmpty, description: isEmpty, imagePath: isEmpty }, where(literal('(SELECT count(*) FROM "bookAuthors" ba WHERE ba."authorId" = author.id)'), 0)],
+        attributes: ['id', 'name', 'libraryId'],
+        raw: true,
+        transaction
+      })
+      if (authors.length) await this.destroy({ where: { id: authors.map((author) => author.id) }, transaction })
+      return authors
+    })
   }
 
   /**

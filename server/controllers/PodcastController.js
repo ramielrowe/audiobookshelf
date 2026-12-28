@@ -214,7 +214,9 @@ async function deleteEpisodesInTransaction(removedEpisodeIds, matchedByLibraryIt
       transaction
     })
 
-    for (const [libraryItem, episodesToRemove] of matchedByLibraryItem) {
+    // Two requests that change the same podcasts in another order could cause a deadlock
+    const inFixedOrder = [...matchedByLibraryItem].sort(([a], [b]) => (a.mediaId < b.mediaId ? -1 : 1))
+    for (const [libraryItem, episodesToRemove] of inFixedOrder) {
       const removedIdSet = new Set(episodesToRemove.map((ep) => ep.id))
       const removedInoSet = new Set(episodesToRemove.map((ep) => ep.audioFile?.ino).filter(Boolean))
 
@@ -224,10 +226,11 @@ async function deleteEpisodesInTransaction(removedEpisodeIds, matchedByLibraryIt
 
       libraryItem.libraryFiles = (libraryItem.libraryFiles || []).filter((file) => !removedInoSet.has(file.ino))
       libraryItem.changed('libraryFiles', true)
-      await libraryItem.save({ transaction })
 
+      // Lock the podcast before its library item, as updates of a podcast do. Another order could cause a deadlock
       libraryItem.media.numEpisodes = remainingEpisodes.length
       await libraryItem.media.save({ transaction })
+      await libraryItem.save({ transaction })
     }
   })
 }
@@ -722,20 +725,23 @@ class PodcastController {
       }
 
       const updatedLibraryItems = new Set()
-      let episodesUpdated = 0
+      const updatedEpisodes = []
 
-      await Database.sequelize.transaction(async (transaction) => {
-        for (const { libraryItem, episode, entry } of resolved.resolvedEpisodes) {
-          const updatePayload = buildEpisodeUpdatePayload(entry.payload)
-          if (!Object.keys(updatePayload).length) continue
+      for (const { libraryItem, episode, entry } of resolved.resolvedEpisodes) {
+        const updatePayload = buildEpisodeUpdatePayload(entry.payload)
+        if (!Object.keys(updatePayload).length) continue
 
-          episode.set(updatePayload)
-          if (episode.changed()) {
-            await episode.save({ transaction })
-            updatedLibraryItems.add(libraryItem)
-            episodesUpdated++
-          }
+        episode.set(updatePayload)
+        if (episode.changed()) {
+          updatedLibraryItems.add(libraryItem)
+          updatedEpisodes.push(episode)
         }
+      }
+
+      // Two requests that update the same episodes in another order could cause a deadlock
+      updatedEpisodes.sort((a, b) => (a.id < b.id ? -1 : 1))
+      await Database.sequelize.transaction(async (transaction) => {
+        for (const episode of updatedEpisodes) await episode.save({ transaction })
       })
 
       for (const libraryItem of updatedLibraryItems) {
@@ -743,7 +749,7 @@ class PodcastController {
         SocketAuthority.libraryItemEmitter('item_updated', libraryItem)
       }
 
-      res.json({ success: true, updates: episodesUpdated })
+      res.json({ success: true, updates: updatedEpisodes.length })
     } catch (error) {
       Logger.error(`[PodcastController] Failed to batch update episodes`, error)
       return res.status(500).send('Failed to update episodes')
