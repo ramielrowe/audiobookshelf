@@ -46,6 +46,10 @@ class UserCache {
     this.cache.delete(userId)
   }
 
+  clear() {
+    this.cache.clear()
+  }
+
   maybeInvalidate(user) {
     if (!user.fromCache) this.delete(user.id)
   }
@@ -415,6 +419,11 @@ class User extends Model {
     if (user) userCache.set(user)
 
     return user
+  }
+
+  /** Forget all users, because their data in the database was replaced */
+  static clearCache() {
+    userCache.clear()
   }
 
   /**

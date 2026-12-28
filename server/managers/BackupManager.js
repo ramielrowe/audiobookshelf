@@ -24,6 +24,9 @@ class BackupManager {
     this.scheduleTask = null
 
     this.backups = []
+
+    /** @type {'backup'|'restore'|null} A backup made while the data is being replaced could be empty, so only one can run */
+    this.running = null
   }
 
   get backupPath() {
@@ -179,7 +182,19 @@ class BackupManager {
     })
   }
 
+  /**
+   * @param {import('express').Response} res
+   * @returns {boolean} Whether a backup or a restore is running, in which case the response is sent
+   */
+  refuseIfRunning(res) {
+    if (!this.running) return false
+    Logger.warn(`[BackupManager] Refusing a request because a ${this.running} is running`)
+    res.status(409).send(`Wait until the ${this.running} that is running has finished`)
+    return true
+  }
+
   async requestCreateBackup(res) {
+    if (this.refuseIfRunning(res)) return
     var backupSuccess = await this.runBackup()
     if (backupSuccess) {
       res.json({
@@ -197,6 +212,22 @@ class BackupManager {
    * @param {import('express').Response} res
    */
   async requestApplyBackup(apiCacheManager, backup, res) {
+    if (this.refuseIfRunning(res)) return
+    this.running = 'restore'
+    try {
+      await this.applyBackup(apiCacheManager, backup, res)
+    } finally {
+      this.running = null
+    }
+  }
+
+  /**
+   *
+   * @param {import('./ApiCacheManager')} apiCacheManager
+   * @param {Backup} backup
+   * @param {import('express').Response} res
+   */
+  async applyBackup(apiCacheManager, backup, res) {
     Logger.info(`[BackupManager] Applying backup at "${backup.fullPath}"`)
 
     const zip = new StreamZip.async({ file: backup.fullPath })
@@ -210,6 +241,41 @@ class BackupManager {
       return res.status(500).send('Invalid backup file. Does not include absdatabase.sqlite. This might be from an older Audiobookshelf server.')
     }
 
+    const error = Database.engine.restore ? await this.restoreIntoDatabase(zip, backup) : await this.replaceDatabaseFile(zip)
+    if (error) {
+      await zip.close()
+      return res.status(500).send(error)
+    }
+
+    // Reconnect db first, so that the server works even if extracting the files fails
+    await Database.reconnect()
+
+    // Extract /metadata/items and /metadata/authors folders
+    await fs.ensureDir(this.ItemsMetadataPath)
+    await zip.extract('metadata-items/', this.ItemsMetadataPath)
+    await fs.ensureDir(this.AuthorsMetadataPath)
+    await zip.extract('metadata-authors/', this.AuthorsMetadataPath)
+    await zip.close()
+
+    // Reset api cache, set hooks again
+    await apiCacheManager.reset()
+
+    // Clear metadata cache
+    await CacheManager.purgeAll()
+
+    res.sendStatus(200)
+
+    // Triggers browser refresh for all clients
+    SocketAuthority.emitter('backup_applied')
+  }
+
+  /**
+   * Replace the SQLite file with the one in a backup. The database is disconnected if this succeeds.
+   *
+   * @param {StreamZip.async} zip
+   * @returns {Promise<string|undefined>} Error message
+   */
+  async replaceDatabaseFile(zip) {
     await Database.disconnect()
 
     const dbPath = Path.join(global.ConfigPath, 'absdatabase.sqlite')
@@ -222,9 +288,8 @@ class BackupManager {
     // Verify extract - Abandon backup if sqlite file did not extract
     if (!(await fs.pathExists(tempDbPath))) {
       Logger.error(`[BackupManager] Sqlite file not found after extract - abandon backup apply and reconnect db`)
-      await zip.close()
       await Database.reconnect()
-      return res.status(500).send('Failed to extract sqlite db from backup')
+      return 'Failed to extract sqlite db from backup'
     }
 
     // Attempt to remove existing db file
@@ -234,35 +299,46 @@ class BackupManager {
       // Abandon backup and remove extracted sqlite file if unable to remove existing db file
       Logger.error(`[BackupManager] Unable to overwrite existing db file - abandon backup apply and reconnect db`, error)
       await fs.remove(tempDbPath)
-      await zip.close()
       await Database.reconnect()
-      return res.status(500).send(`Failed to overwrite sqlite db: ${error?.message || 'Unknown Error'}`)
+      return `Failed to overwrite sqlite db: ${error?.message || 'Unknown Error'}`
     }
 
     // Rename temp db
     await fs.move(tempDbPath, dbPath)
     Logger.info(`[BackupManager] Saved backup sqlite file at "${dbPath}"`)
+  }
 
-    // Extract /metadata/items and /metadata/authors folders
-    await fs.ensureDir(this.ItemsMetadataPath)
-    await zip.extract('metadata-items/', this.ItemsMetadataPath)
-    await fs.ensureDir(this.AuthorsMetadataPath)
-    await zip.extract('metadata-authors/', this.AuthorsMetadataPath)
-    await zip.close()
+  /**
+   * Replace the data of a database that is not a file. The database is disconnected if this succeeds, and unchanged if
+   * it fails.
+   *
+   * @param {StreamZip.async} zip
+   * @param {Backup} backup
+   * @returns {Promise<string|undefined>} Error message
+   */
+  async restoreIntoDatabase(zip, backup) {
+    // The server patches the data of these versions when it starts, and can only do that on SQLite
+    if (Database.compareVersions(backup.serverVersion, '2.3.3') <= 0) {
+      Logger.error(`[BackupManager] Backup of version ${backup.serverVersion} is too old for this database`)
+      return `Backups of version ${backup.serverVersion} can only be restored on SQLite. Restore it there and make a new backup.`
+    }
 
-    // Reconnect db
-    await Database.reconnect()
-
-    // Reset api cache, set hooks again
-    await apiCacheManager.reset()
-
-    // Clear metadata cache
-    await CacheManager.purgeAll()
-
-    res.sendStatus(200)
-
-    // Triggers browser refresh for all clients
-    SocketAuthority.emitter('backup_applied')
+    let isDisconnected = false
+    const disconnect = async () => {
+      isDisconnected = true
+      await Database.disconnect()
+    }
+    const directory = await fs.mkdtemp(Path.join(global.ConfigPath, 'restore-temp-'))
+    try {
+      await zip.extract('absdatabase.sqlite', Path.join(directory, 'absdatabase.sqlite'))
+      await Database.engine.restore(Database.sequelize, directory, disconnect)
+    } catch (error) {
+      Logger.error(`[BackupManager] Failed to restore the database, which was not changed`, error)
+      if (isDisconnected) await Database.reconnect()
+      return `Failed to restore the database: ${error?.message || 'Unknown Error'}`
+    } finally {
+      await fs.remove(directory).catch((error) => Logger.error(`[BackupManager] Failed to delete "${directory}"`, error))
+    }
   }
 
   async loadBackups() {
@@ -329,7 +405,23 @@ class BackupManager {
     }
   }
 
+  /**
+   * @returns {Promise<boolean>} Whether a backup was made
+   */
   async runBackup() {
+    if (this.running) {
+      Logger.warn(`[BackupManager] Skipping backup because a ${this.running} is running`)
+      return false
+    }
+    this.running = 'backup'
+    try {
+      return await this.createBackup()
+    } finally {
+      this.running = null
+    }
+  }
+
+  async createBackup() {
     // Check if Metadata Path is inside Config Path (otherwise there will be an infinite loop as the archiver tries to zip itself)
     Logger.info(`[BackupManager] Running Backup`)
     const newBackup = new Backup()

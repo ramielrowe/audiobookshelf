@@ -255,6 +255,8 @@ class Database {
   async reconnect() {
     Logger.info(`[Database] Reconnecting db`)
     await this.init()
+    // The data may be another, such as after restoring a backup
+    this.userModel.clearCache()
   }
 
   buildModels(force = false) {

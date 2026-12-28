@@ -4,13 +4,17 @@ const sinon = require('sinon')
 
 const Database = require('../../../server/Database')
 const Logger = require('../../../server/Logger')
+const SocketAuthority = require('../../../server/SocketAuthority')
+const packageJson = require('../../../package.json')
 const postgresEngine = require('../../../server/databaseEngines/postgres')
 const sqliteEngine = require('../../../server/databaseEngines/sqlite')
 const fs = require('../../../server/libs/fsExtra')
 const StreamZip = require('../../../server/libs/nodeStreamZip')
 const BackupManager = require('../../../server/managers/BackupManager')
+const CacheManager = require('../../../server/managers/CacheManager')
 const NotificationManager = require('../../../server/managers/NotificationManager')
-const { setupConfigDirectory, teardownConfigDirectory, databasePath, withDatabaseFile, readSchema, writeFile } = require('../fileDatabase')
+const { createV2140Database, ids } = require('../databaseV2140')
+const { setupConfigDirectory, teardownConfigDirectory, databasePath, readSchema, withDatabaseFile, writeFile } = require('../fileDatabase')
 const { withNewPostgresDatabase } = require('../postgresTestDatabase')
 const { createSampleBookLibrary } = require('../sampleBookLibrary')
 const { createSamplePodcastLibrary } = require('../samplePodcastLibrary')
@@ -26,6 +30,9 @@ describeOnPostgres('BackupManager on Postgres', function () {
     for (const method of ['debug', 'info', 'warn', 'error']) sinon.stub(Logger, method)
     sinon.stub(NotificationManager, 'onBackupCompleted')
     sinon.stub(NotificationManager, 'onBackupFailed')
+    sinon.stub(CacheManager, 'purgeAll').resolves()
+    sinon.stub(SocketAuthority, 'emitter')
+    sinon.stub(process, 'exit').throws(new Error('process.exit'))
   })
 
   afterEach(async () => {
@@ -149,5 +156,163 @@ describeOnPostgres('BackupManager on Postgres', function () {
       expect(await sqliteFiles()).to.deep.equal([])
       expect(backupManager.backups).to.deep.equal([])
     })
+  })
+
+  describe('restoring', () => {
+    const apiCacheManager = { reset: sinon.stub().resolves() }
+
+    async function applyBackup(backupManager, backup) {
+      const res = { statusCode: 200, sendStatus: sinon.spy(), send: sinon.spy() }
+      res.status = (code) => {
+        res.statusCode = code
+        return res
+      }
+      await backupManager.requestApplyBackup(apiCacheManager, backup, res)
+      expect((await fs.readdir(global.ConfigPath)).filter((name) => name.startsWith('restore-temp'))).to.deep.equal([])
+      expect(process.exit.called).to.equal(false)
+      return res
+    }
+
+    /** Make a backup file that contains the SQLite file of the config directory, and delete that file */
+    async function createBackup(serverVersion) {
+      const backup = { fullPath: Path.join(global.ConfigPath, 'other.audiobookshelf'), serverVersion, detailsString: '' }
+      const directories = { ItemsMetadataPath: Path.join(global.MetadataPath, 'items'), AuthorsMetadataPath: Path.join(global.MetadataPath, 'authors') }
+      for (const directory of Object.values(directories)) await fs.ensureDir(directory)
+      await BackupManager.prototype.zipBackup.call({ ...directories, maxBackupSize: Infinity }, databasePath(), backup)
+      await fs.remove(databasePath())
+      return backup
+    }
+
+    it('restores a backup made on Postgres', async () => {
+      await withServer(async (backupManager, { books, libraryItems }) => {
+        const coverPath = Path.join(global.MetadataPath, 'items', libraryItems.apple.id, 'cover.jpg')
+        await writeFile(coverPath, 'original cover')
+        const before = await readAllRows()
+        await backupManager.runBackup()
+
+        await Database.bookModel.update({ title: 'Changed' }, { where: { id: books.apple.id } })
+        await Database.bookModel.destroy({ where: { id: books.banana.id } })
+        await Database.libraryModel.create({ name: 'Added later', mediaType: 'book' })
+        await writeFile(coverPath, 'changed cover')
+
+        const res = await applyBackup(backupManager, backupManager.backups[0])
+        expect(res.sendStatus.args).to.deep.equal([[200]])
+        expect(Logger.error.args).to.deep.equal([])
+        expect(await readAllRows()).to.deep.equal(before)
+        expect(await fs.readFile(coverPath, 'utf8')).to.equal('original cover')
+        expect(apiCacheManager.reset.called).to.equal(true)
+
+        await Database.bookModel.update({ title: 'New title' }, { where: { id: books.apple.id } })
+        expect((await Database.libraryItemModel.findByPk(libraryItems.apple.id)).title).to.equal('New title')
+        // Another backup works. Restoring has reloaded the settings
+        global.ServerSettings.backupPath = Path.join(global.ConfigPath, 'backups')
+        expect(await backupManager.runBackup()).to.equal(true)
+      })
+    })
+
+    it('restores a backup made on SQLite by an older version', async () => {
+      await createV2140Database()
+      await withDatabaseFile(databasePath(), (db) => db.run(`UPDATE books SET duration = 'long'`))
+      const backup = await createBackup('2.14.0')
+      await withServer(async (backupManager) => {
+        const res = await applyBackup(backupManager, backup)
+        expect(res.sendStatus.args).to.deep.equal([[200]])
+        expect(Logger.error.args).to.deep.equal([])
+        expect(Logger.warn.args.flat().join()).to.include(`removed an invalid value in books.duration (1 rows, such as ${ids.book})`)
+
+        expect(await Database.bookModel.count()).to.equal(1)
+        expect(await Database.libraryItemModel.findByPk(ids.bookItem)).to.include({ title: 'The Book', authorNamesFirstLast: 'Bob Baker, Jane Adams', size: 5000000000 })
+        expect((await Database.podcastModel.findByPk(ids.podcast)).numEpisodes).to.equal(2)
+        expect(Database.serverSettings).to.include({ version: packageJson.version, tokenSecret: 'secret' })
+        const [[{ value }]] = await Database.sequelize.query(`SELECT value FROM "migrationsMeta" WHERE key = 'version'`)
+        expect(value).to.equal(packageJson.version)
+      })
+    })
+
+    it('undoes the migrations of a backup made by a newer version', async () => {
+      Database.engine = sqliteEngine
+      await Database.init()
+      await Database.userModel.createRootUser('from-newer', '')
+      await Database.disconnect()
+      await withDatabaseFile(databasePath(), async (db) => {
+        await db.run('ALTER TABLE users RENAME COLUMN username TO "renamedUsername"')
+        await db.run(`UPDATE "migrationsMeta" SET value = '99.0.0'`)
+      })
+      const backup = await createBackup('99.0.0')
+      // The newer server saved its migrations in the config directory
+      await writeFile(Path.join(global.ConfigPath, 'migrations', 'v99.0.0-rename.js'), `module.exports = { up: async () => {}, down: async ({ context }) => context.queryInterface.sequelize.query('ALTER TABLE users RENAME COLUMN "renamedUsername" TO username') }`)
+      await withServer(async (backupManager) => {
+        expect((await applyBackup(backupManager, backup)).sendStatus.args).to.deep.equal([[200]])
+        expect((await Database.userModel.findAll()).map((user) => user.username)).to.deep.equal(['from-newer'])
+      })
+    })
+
+    it('keeps the current data and reconnects if copying fails', async () => {
+      await createV2140Database()
+      const backup = await createBackup('2.14.0')
+      await withServer(async (backupManager) => {
+        await Database.sequelize.query(`ALTER TABLE users ADD CONSTRAINT fail CHECK (username <> 'root')`)
+        const before = await readAllRows()
+        const res = await applyBackup(backupManager, backup)
+        expect(res.statusCode).to.equal(500)
+        expect(res.send.firstCall.args[0]).to.include('Failed to copy the rows of users')
+        expect(await readAllRows()).to.deep.equal(before)
+      })
+    })
+
+    it('does not add what the server saves while restoring to the restored data', async () => {
+      await createV2140Database()
+      const backup = await createBackup('2.14.0')
+      await withServer(async (backupManager) => {
+        const oldConnection = Database.sequelize
+        let saved = 0
+        let isFinished = false
+        const restoring = applyBackup(backupManager, backup).finally(() => (isFinished = true))
+        while (!isFinished && Database.sequelize === oldConnection) {
+          await Database.libraryModel.create({ name: `Saved ${saved}`, mediaType: 'book' }).then(
+            () => saved++,
+            () => new Promise((resolve) => setTimeout(resolve, 5))
+          )
+        }
+        expect((await restoring).sendStatus.args).to.deep.equal([[200]])
+        expect(saved).to.be.greaterThan(0)
+        expect((await Database.libraryModel.findAll()).map((library) => library.name)).to.deep.equal(['Library'])
+      })
+    })
+
+    const failures = {
+      'is empty': { prepare: () => writeFile(databasePath(), ''), version: packageJson.version, message: 'does not have the data of an Audiobookshelf server' },
+      'has no users': {
+        prepare: async () => {
+          await createV2140Database()
+          await withDatabaseFile(databasePath(), (db) => db.run('DELETE FROM users'))
+        },
+        version: '2.14.0',
+        message: 'does not have the data of an Audiobookshelf server'
+      },
+      'is damaged': { prepare: () => writeFile(databasePath(), 'not a database'.repeat(1000)), version: packageJson.version, message: 'Failed to restore the database' },
+      'has a migration that fails': {
+        prepare: async () => {
+          await createV2140Database()
+          await writeFile(Path.join(global.ConfigPath, 'migrations', 'v2.35.1-fail.js'), `module.exports = { up: async () => { throw new Error('failed on purpose') } }`)
+        },
+        version: '2.14.0',
+        message: 'failed on purpose'
+      },
+      'is too old': { prepare: createV2140Database, version: '2.3.3', message: 'can only be restored on SQLite' }
+    }
+    for (const [reason, { prepare, version, message }] of Object.entries(failures)) {
+      it(`keeps the current data if the backup ${reason}`, async () => {
+        await prepare()
+        const backup = await createBackup(version)
+        await withServer(async (backupManager) => {
+          const before = await readAllRows()
+          const res = await applyBackup(backupManager, backup)
+          expect(res.statusCode).to.equal(500)
+          expect(res.send.firstCall.args[0]).to.include(message)
+          expect(await readAllRows()).to.deep.equal(before)
+        })
+      })
+    }
   })
 })

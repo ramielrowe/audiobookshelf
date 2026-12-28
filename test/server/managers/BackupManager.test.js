@@ -71,6 +71,37 @@ describe('BackupManager', function () {
     return rows
   }
 
+  it('does not make and restore a backup at the same time', async () => {
+    await backupManager.runBackup()
+    const [backup] = backupManager.backups
+    const before = await fs.readFile(backup.fullPath)
+
+    // Both start before the first one has finished
+    const [res, otherRes, made] = await Promise.all([applyBackup(backup), applyBackup(backup), backupManager.runBackup()])
+    expect(res.sendStatus.args).to.deep.equal([[200]])
+    expect(otherRes.statusCode).to.equal(409)
+    expect(made).to.equal(false)
+    expect(await fs.readFile(backup.fullPath)).to.deep.equal(before)
+
+    // Restoring has reloaded the settings
+    global.ServerSettings.backupPath = Path.join(global.ConfigPath, 'backups')
+    const running = backupManager.runBackup()
+    expect((await applyBackup(backup)).statusCode).to.equal(409)
+    expect(await running).to.equal(true)
+    expect(await Database.bookModel.count()).to.equal(Object.keys(sample.books).length)
+  })
+
+  it('forgets the users it had in memory when it restores a backup', async () => {
+    const { id } = sample.reader
+    await backupManager.runBackup()
+    const user = await Database.userModel.getUserById(id)
+    await user.update({ username: 'changed' })
+    expect((await Database.userModel.getUserById(id)).username).to.equal('changed')
+
+    await applyBackup(backupManager.backups[0])
+    expect((await Database.userModel.getUserById(id)).username).to.not.equal('changed')
+  })
+
   it('restores the database and metadata files from a backup', async () => {
     const before = await readAllRows()
     expect(await backupManager.runBackup()).to.equal(true)
