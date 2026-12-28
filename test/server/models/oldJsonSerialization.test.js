@@ -1,7 +1,7 @@
 const { expect } = require('chai')
-const { Sequelize } = require('sequelize')
 
 const Database = require('../../../server/Database')
+const { setupTestDatabase, teardownTestDatabase } = require('../testDatabase')
 
 /**
  * Assert that `expanded` contains every key from `minified` with matching values.
@@ -36,9 +36,7 @@ describe('old JSON serialization', () => {
 
   beforeEach(async () => {
     global.ServerSettings = {}
-    Database.sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false })
-    Database.sequelize.uppercaseFirst = (str) => (str ? `${str[0].toUpperCase()}${str.substr(1)}` : '')
-    await Database.buildModels()
+    await setupTestDatabase()
 
     const bookLibrary = await Database.libraryModel.create({ name: 'Book Library', mediaType: 'book' })
     const bookLibraryFolder = await Database.libraryFolderModel.create({ path: '/books', libraryId: bookLibrary.id })
@@ -94,7 +92,7 @@ describe('old JSON serialization', () => {
   })
 
   afterEach(async () => {
-    await Database.sequelize.sync({ force: true })
+    await teardownTestDatabase()
   })
 
   describe('Book', () => {

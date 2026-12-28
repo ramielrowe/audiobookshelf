@@ -1,5 +1,4 @@
 const { expect } = require('chai')
-const { Sequelize } = require('sequelize')
 const sinon = require('sinon')
 const os = require('os')
 const Path = require('path')
@@ -12,6 +11,7 @@ const FileSystemController = require('../../../server/controllers/FileSystemCont
 const Logger = require('../../../server/Logger')
 const uploadPath = require('../../../server/utils/uploadPath')
 const fileUtils = require('../../../server/utils/fileUtils')
+const { setupTestDatabase, teardownTestDatabase } = require('../testDatabase')
 const { filePathToPOSIX } = fileUtils
 
 describe('upload path collisions', () => {
@@ -141,9 +141,7 @@ describe('upload path collisions', () => {
   beforeEach(async () => {
     global.isWin = process.platform === 'win32'
     global.ServerSettings = {}
-    Database.sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false })
-    Database.sequelize.uppercaseFirst = (str) => (str ? `${str[0].toUpperCase()}${str.substr(1)}` : '')
-    await Database.buildModels()
+    await setupTestDatabase()
 
     sinon.stub(Logger, 'info')
     sinon.stub(Logger, 'warn')
@@ -163,7 +161,7 @@ describe('upload path collisions', () => {
     if (root) {
       await fs.rm(root, { recursive: true, force: true })
     }
-    await Database.sequelize.close()
+    await teardownTestDatabase()
   })
 
   it('writes a new item when the destination does not exist', async () => {

@@ -1,10 +1,10 @@
 const { expect } = require('chai')
-const { Sequelize } = require('sequelize')
 const sinon = require('sinon')
 
 const Database = require('../../../server/Database')
 const Logger = require('../../../server/Logger')
 const Scanner = require('../../../server/scanner/Scanner')
+const { setupTestDatabase, teardownTestDatabase } = require('../testDatabase')
 
 describe('Scanner.quickMatchBookBuildUpdatePayload', () => {
   /** @type {import('../../../server/models/Library')} */
@@ -21,9 +21,7 @@ describe('Scanner.quickMatchBookBuildUpdatePayload', () => {
 
   beforeEach(async () => {
     global.ServerSettings = {}
-    Database.sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false })
-    Database.sequelize.uppercaseFirst = (str) => (str ? `${str[0].toUpperCase()}${str.substr(1)}` : '')
-    await Database.buildModels()
+    await setupTestDatabase()
 
     sinon.stub(Logger, 'info')
     sinon.stub(Logger, 'debug')
@@ -48,7 +46,7 @@ describe('Scanner.quickMatchBookBuildUpdatePayload', () => {
 
   afterEach(async () => {
     sinon.restore()
-    await Database.sequelize.sync({ force: true })
+    await teardownTestDatabase()
   })
 
   it('does not throw when bookSeries link already exists from a concurrent quick match', async () => {

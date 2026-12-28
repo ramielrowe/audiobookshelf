@@ -1,11 +1,11 @@
 const { expect } = require('chai')
-const { Sequelize } = require('sequelize')
 const sinon = require('sinon')
 
 const Database = require('../../../server/Database')
 const AuthorController = require('../../../server/controllers/AuthorController')
 const AuthorFinder = require('../../../server/finders/AuthorFinder')
 const Logger = require('../../../server/Logger')
+const { setupTestDatabase, teardownTestDatabase } = require('../testDatabase')
 
 const unsafeDescription = '<p>Hello</p><script>alert(1)</script><img src="x" onerror="alert(document.domain)"><a href="https://example.com">link</a>'
 const safeDescription = '<p>Hello</p><a href="https://example.com">link</a>'
@@ -13,9 +13,7 @@ const safeDescription = '<p>Hello</p><a href="https://example.com">link</a>'
 describe('AuthorController', () => {
   beforeEach(async () => {
     global.ServerSettings = {}
-    Database.sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false })
-    Database.sequelize.uppercaseFirst = (str) => (str ? `${str[0].toUpperCase()}${str.substr(1)}` : '')
-    await Database.buildModels()
+    await setupTestDatabase()
 
     sinon.stub(Logger, 'info')
     sinon.stub(Logger, 'debug')
@@ -24,8 +22,7 @@ describe('AuthorController', () => {
   afterEach(async () => {
     sinon.restore()
 
-    // Clear all tables
-    await Database.sequelize.sync({ force: true })
+    await teardownTestDatabase()
   })
 
   /**

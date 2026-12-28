@@ -1,11 +1,11 @@
 const { expect } = require('chai')
-const { Sequelize } = require('sequelize')
 const sinon = require('sinon')
 
 const Database = require('../../../server/Database')
 const LibraryController = require('../../../server/controllers/LibraryController')
 const zipHelpers = require('../../../server/utils/zipHelpers')
 const Logger = require('../../../server/Logger')
+const { setupTestDatabase, teardownTestDatabase } = require('../testDatabase')
 
 describe('LibraryController.downloadMultiple', () => {
   let library
@@ -18,9 +18,7 @@ describe('LibraryController.downloadMultiple', () => {
 
   beforeEach(async () => {
     global.ServerSettings = {}
-    Database.sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false })
-    Database.sequelize.uppercaseFirst = (str) => (str ? `${str[0].toUpperCase()}${str.substr(1)}` : '')
-    await Database.buildModels()
+    await setupTestDatabase()
 
     library = await Database.libraryModel.create({ name: 'Test Library', mediaType: 'book' })
     libraryFolder = await Database.libraryFolderModel.create({ path: '/test-lib', libraryId: library.id })
@@ -114,7 +112,7 @@ describe('LibraryController.downloadMultiple', () => {
 
   afterEach(async () => {
     sinon.restore()
-    await Database.sequelize.sync({ force: true })
+    await teardownTestDatabase()
   })
 
   function makeReq(ids) {
