@@ -1,5 +1,4 @@
 const { expect } = require('chai')
-const { Sequelize } = require('sequelize')
 const sinon = require('sinon')
 
 const Database = require('../../../server/Database')
@@ -8,6 +7,7 @@ const LibraryItemController = require('../../../server/controllers/LibraryItemCo
 const ApiCacheManager = require('../../../server/managers/ApiCacheManager')
 const Auth = require('../../../server/Auth')
 const Logger = require('../../../server/Logger')
+const { setupTestDatabase, teardownTestDatabase } = require('../testDatabase')
 
 describe('LibraryItemController', () => {
   /** @type {ApiRouter} */
@@ -15,9 +15,7 @@ describe('LibraryItemController', () => {
 
   beforeEach(async () => {
     global.ServerSettings = {}
-    Database.sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false })
-    Database.sequelize.uppercaseFirst = (str) => (str ? `${str[0].toUpperCase()}${str.substr(1)}` : '')
-    await Database.buildModels()
+    await setupTestDatabase()
 
     apiRouter = new ApiRouter({
       auth: new Auth(),
@@ -30,8 +28,7 @@ describe('LibraryItemController', () => {
   afterEach(async () => {
     sinon.restore()
 
-    // Clear all tables
-    await Database.sequelize.sync({ force: true })
+    await teardownTestDatabase()
   })
 
   describe('checkRemoveAuthorsAndSeries', () => {

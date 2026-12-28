@@ -1,11 +1,11 @@
 const { expect } = require('chai')
-const { Sequelize } = require('sequelize')
 const sinon = require('sinon')
 
 const Database = require('../../../server/Database')
 const Logger = require('../../../server/Logger')
 const BookScanner = require('../../../server/scanner/BookScanner')
 const LibraryScan = require('../../../server/scanner/LibraryScan')
+const { setupTestDatabase, teardownTestDatabase } = require('../testDatabase')
 
 describe('BookScanner.rescanExistingBookLibraryItem', () => {
   /** @type {import('../../../server/models/Library')} */
@@ -21,9 +21,7 @@ describe('BookScanner.rescanExistingBookLibraryItem', () => {
 
   beforeEach(async () => {
     global.ServerSettings = {}
-    Database.sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false })
-    Database.sequelize.uppercaseFirst = (str) => (str ? `${str[0].toUpperCase()}${str.substr(1)}` : '')
-    await Database.buildModels()
+    await setupTestDatabase()
 
     sinon.stub(Logger, 'info')
     sinon.stub(Logger, 'debug')
@@ -57,7 +55,7 @@ describe('BookScanner.rescanExistingBookLibraryItem', () => {
 
   afterEach(async () => {
     sinon.restore()
-    await Database.sequelize.sync({ force: true })
+    await teardownTestDatabase()
   })
 
   function scanData() {
