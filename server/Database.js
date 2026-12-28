@@ -200,7 +200,7 @@ class Database {
    * @returns {boolean}
    */
   async connect() {
-    Logger.info(`[Database] Initializing db at "${this.dbPath}"`)
+    Logger.info(`[Database] Initializing ${this.engine.describe(this.dbPath)}`)
 
     let logging = false
     let benchmark = false
@@ -245,7 +245,7 @@ class Database {
    * Disconnect from db
    */
   async disconnect() {
-    Logger.info(`[Database] Disconnecting sqlite db`)
+    Logger.info(`[Database] Disconnecting db`)
     await this.sequelize.close()
   }
 
@@ -253,7 +253,7 @@ class Database {
    * Reconnect to db and init
    */
   async reconnect() {
-    Logger.info(`[Database] Reconnecting sqlite db`)
+    Logger.info(`[Database] Reconnecting db`)
     await this.init()
   }
 

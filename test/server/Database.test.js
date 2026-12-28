@@ -61,7 +61,8 @@ describe('Database', () => {
 
     it('are not created twice', async () => {
       await Database.addTriggers()
-      const [triggers] = await Database.sequelize.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'`)
+      const isPostgres = Database.sequelize.getDialect() === 'postgres'
+      const [triggers] = await Database.sequelize.query(isPostgres ? 'SELECT tgname FROM pg_trigger WHERE NOT tgisinternal' : `SELECT name FROM sqlite_master WHERE type = 'trigger'`)
       expect(triggers).to.have.length(7)
     })
   })

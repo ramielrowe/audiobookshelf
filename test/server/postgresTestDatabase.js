@@ -1,5 +1,7 @@
 const { Sequelize } = require('sequelize')
 
+const postgresEngine = require('../../server/databaseEngines/postgres')
+
 // Never the database named in the URL, because every test empties the one it uses
 const DATABASE_NAME = `audiobookshelf_test_${process.pid}_${Date.now().toString(36)}`
 
@@ -30,17 +32,17 @@ function checkNames(sql) {
  * faster than creating them again for every test.
  *
  * @param {string} serverUrl URL of a server where the user may create databases
- * @returns {Promise<Sequelize>}
+ * @returns {Promise<{ engine: ReturnType<typeof postgresEngine>, sequelize: Sequelize }>}
  */
 async function connectToPostgres(serverUrl) {
   if (!created) await runOnServer(serverUrl, `CREATE DATABASE ${DATABASE_NAME}`)
-  const sequelize = new Sequelize(urlFor(serverUrl, DATABASE_NAME), { dialect: 'postgres', logging: checkNames })
+  const engine = postgresEngine(urlFor(serverUrl, DATABASE_NAME))
+  const sequelize = engine.createSequelize(null, { logging: checkNames })
 
   if (!created) {
     created = true
-    // Matches SQLite's NOCASE, except that it ignores case in every language instead of only in English
-    await sequelize.query(`CREATE COLLATION "NOCASE" (provider = icu, locale = 'und-u-ks-level2', deterministic = false)`)
-    return sequelize
+    await engine.configure(sequelize)
+    return { engine, sequelize }
   }
 
   const tables = await sequelize.getQueryInterface().showAllTables()
@@ -49,7 +51,7 @@ async function connectToPostgres(serverUrl) {
     // The tables already exist, so building the models does not need to create them
     sequelize.sync = async () => sequelize
   }
-  return sequelize
+  return { engine, sequelize }
 }
 
 /** Delete the database made by `connectToPostgres` */
@@ -61,4 +63,21 @@ async function dropPostgresTestDatabase(serverUrl) {
 /** Throws an error if the server cannot be reached */
 const checkPostgresServer = (serverUrl) => runOnServer(serverUrl, 'SELECT 1')
 
-module.exports = { checkPostgresServer, connectToPostgres, dropPostgresTestDatabase }
+/**
+ * Run a callback with the URL of a new database, which is deleted afterwards
+ *
+ * @param {(url: string) => Promise<void>} callback
+ * @param {string} [options] - Options for CREATE DATABASE
+ */
+async function withNewPostgresDatabase(callback, options = '') {
+  const serverUrl = process.env.TEST_POSTGRES_URL
+  const name = `${DATABASE_NAME}_new`
+  await runOnServer(serverUrl, `CREATE DATABASE ${name} ${options}`)
+  try {
+    await callback(urlFor(serverUrl, name))
+  } finally {
+    await runOnServer(serverUrl, `DROP DATABASE ${name} WITH (FORCE)`)
+  }
+}
+
+module.exports = { checkPostgresServer, connectToPostgres, dropPostgresTestDatabase, withNewPostgresDatabase }

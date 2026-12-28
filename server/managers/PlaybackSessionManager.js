@@ -11,6 +11,7 @@ const uaParserJs = require('../libs/uaParser')
 const requestIp = require('../libs/requestIp')
 
 const { PlayMethod } = require('../utils/constants')
+const { savableId } = require('../utils/queries/sqlExpressions')
 
 const PlaybackSession = require('../objects/PlaybackSession')
 const DeviceInfo = require('../objects/DeviceInfo')
@@ -108,13 +109,29 @@ class PlaybackSessionManager {
     const syncResults = []
     for (const sessionJson of sessions) {
       Logger.info(`[PlaybackSessionManager] Syncing local session "${sessionJson.displayTitle}" (${sessionJson.id}) (updatedAt: ${sessionJson.updatedAt})`)
-      const result = await this.syncLocalSession(user, sessionJson, deviceInfo)
-      syncResults.push(result)
+      syncResults.push(await this.trySyncLocalSession(user, sessionJson, deviceInfo))
     }
 
     res.json({
       results: syncResults
     })
+  }
+
+  /**
+   * Sync a session, and report an error in its result so that the other sessions are still synced
+   *
+   * @param {import('../models/User')} user
+   * @param {*} sessionJson
+   * @param {*} deviceInfo
+   */
+  async trySyncLocalSession(user, sessionJson, deviceInfo) {
+    const id = sessionJson?.id
+    try {
+      return await this.syncLocalSession(user, sessionJson, deviceInfo)
+    } catch (error) {
+      Logger.error(`[PlaybackSessionManager] Failed to sync local session "${sessionJson?.displayTitle}" (${id})`, error)
+      return { id, success: false, error: 'Failed to sync session' }
+    }
   }
 
   /**
@@ -169,18 +186,16 @@ class PlaybackSessionManager {
         sessionJson.id = this.oldPlaybackSessionMap[sessionJson.id]
       }
     }
+    // The app needs its own id in the result
+    const requestedId = sessionJson.id
+    sessionJson.id = savableId(sessionJson.id)
     if (sessionJson.libraryItemId !== libraryItem.id) {
       Logger.info(`[PlaybackSessionManager] Mapped old libraryItemId "${sessionJson.libraryItemId}" to ${libraryItem.id}`)
       sessionJson.libraryItemId = libraryItem.id
-      sessionJson.bookId = episode ? null : libraryItem.media.id
     }
-    if (!sessionJson.bookId && !episode) {
-      sessionJson.bookId = libraryItem.media.id
-    }
-    if (episode && sessionJson.episodeId !== episode.id) {
-      Logger.info(`[PlaybackSessionManager] Mapped old episodeId "${sessionJson.episodeId}" to ${episode.id}`)
-      sessionJson.episodeId = episode.id
-    }
+    // The app may send other ids, which may not even be UUIDs
+    sessionJson.bookId = episode ? null : libraryItem.media.id
+    sessionJson.episodeId = episode ? episode.id : null
     if (sessionJson.libraryId !== libraryItem.libraryId) {
       sessionJson.libraryId = libraryItem.libraryId
     }
@@ -216,7 +231,7 @@ class PlaybackSessionManager {
     } else if (session.userId !== user.id && !user.isAdminOrUp) {
       Logger.error(`[PlaybackSessionManager] Non-admin user "${user.username}" attempted to sync session "${session.id}" belonging to another user`)
       return {
-        id: session.id,
+        id: requestedId,
         success: false,
         statusCode: 403,
         error: 'Unauthorized'
@@ -238,7 +253,7 @@ class PlaybackSessionManager {
     }
 
     const result = {
-      id: session.id,
+      id: requestedId,
       success: true,
       progressSynced: false
     }
@@ -298,7 +313,7 @@ class PlaybackSessionManager {
   async syncLocalSessionRequest(req, res) {
     const deviceInfo = await this.getDeviceInfo(req, req.body?.deviceInfo)
     const sessionJson = req.body
-    const result = await this.syncLocalSession(req.user, sessionJson, deviceInfo)
+    const result = await this.trySyncLocalSession(req.user, sessionJson, deviceInfo)
     if (result.error) {
       res.status(result.statusCode || 500).send(result.error)
     } else {

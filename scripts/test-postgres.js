@@ -26,7 +26,7 @@ const { checkPostgresServer, dropPostgresTestDatabase } = require(Path.join(test
 
 const files = fs
   .readdirSync(testDir, { recursive: true })
-  .filter((file) => file.endsWith('.test.js') && fs.readFileSync(Path.join(testDir, file), 'utf8').includes('setupTestDatabase'))
+  .filter((file) => file.endsWith('.test.js') && /setupTestDatabase|TEST_POSTGRES_URL/.test(fs.readFileSync(Path.join(testDir, file), 'utf8')))
   .map((file) => file.split(Path.sep).join('/'))
   .sort()
 

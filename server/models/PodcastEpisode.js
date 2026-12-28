@@ -69,7 +69,7 @@ class PodcastEpisode extends Model {
       description: rssPodcastEpisode.description,
       pubDate: rssPodcastEpisode.pubDate,
       enclosureURL: rssPodcastEpisode.enclosure?.url || null,
-      enclosureSize: rssPodcastEpisode.enclosure?.length || null,
+      enclosureSize: Number(rssPodcastEpisode.enclosure?.length) || null,
       enclosureType: rssPodcastEpisode.enclosure?.type || null,
       publishedAt: rssPodcastEpisode.publishedAt,
       podcastId,
