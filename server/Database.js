@@ -308,7 +308,8 @@ class Database {
    * Loads most of the data from the database. This is a temporary solution.
    */
   async loadData() {
-    if (this.isNew && (await dbMigration.checkShouldMigrate())) {
+    // The old data stays in the config folder after it was imported, so a switch to Postgres must not import it again
+    if (this.isNew && this.engine.importsOldData && (await dbMigration.checkShouldMigrate())) {
       Logger.info(`[Database] New database was created and old database was detected - migrating old to new`)
       await dbMigration.migrate(this.models)
     }

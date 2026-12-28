@@ -21,6 +21,7 @@ const Logger = require('./Logger')
 const Auth = require('./Auth')
 const Watcher = require('./Watcher')
 const Database = require('./Database')
+const { chooseEngine } = require('./databaseEngines')
 const SocketAuthority = require('./SocketAuthority')
 
 const ApiRouter = require('./routers/ApiRouter')
@@ -231,6 +232,7 @@ class Server {
       await this.binaryManager.init()
     }
 
+    Database.engine = chooseEngine(process.env.DATABASE_URL)
     await Database.init(false)
 
     if (typeof global.RouterBasePath !== 'string') {

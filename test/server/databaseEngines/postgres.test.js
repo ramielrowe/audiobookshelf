@@ -1,9 +1,12 @@
+const fs = require('fs/promises')
+const Path = require('path')
 const { expect } = require('chai')
 const sinon = require('sinon')
 
 const packageJson = require('../../../package.json')
 const Database = require('../../../server/Database')
 const Logger = require('../../../server/Logger')
+const dbMigration = require('../../../server/utils/migrations/dbMigration')
 const postgresEngine = require('../../../server/databaseEngines/postgres')
 const { setupConfigDirectory, teardownConfigDirectory } = require('../fileDatabase')
 const { withNewPostgresDatabase } = require('../postgresTestDatabase')
@@ -59,6 +62,21 @@ describe('Postgres engine', () => {
         await Database.sequelize?.close()
         const logged = [Logger.debug, Logger.info, Logger.warn, Logger.error].flatMap((stub) => stub.args)
         expect(JSON.stringify(logged) + error?.stack).to.not.include('top-secret')
+      })
+    })
+
+    it('leaves the data of SQLite and of older servers alone', async () => {
+      await withNewPostgresDatabase(async (url) => {
+        const files = ['absdatabase.sqlite', 'oldDb.zip'].map((name) => Path.join(global.ConfigPath, name))
+        for (const file of files) await fs.writeFile(file, 'not used')
+        const migrate = sinon.stub(dbMigration, 'migrate')
+        Database.engine = postgresEngine(url)
+        await Database.init()
+        await Database.disconnect()
+
+        expect(migrate.called).to.equal(false)
+        for (const file of files) expect(await fs.readFile(file, 'utf8')).to.equal('not used')
+        expect(Logger.warn.args.flat().join()).to.include('absdatabase.sqlite" is not used or changed')
       })
     })
 
